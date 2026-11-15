@@ -1,0 +1,434 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Simulador de Ordenação Externa em C — QuickSort &amp; HeapSort</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <!-- TOP HEADER: TÍTULO, SELETOR DE MÉTODO E CONFIGURAÇÃO -->
+    <header class="top-header">
+        <div class="brand-area">
+            <div class="brand-badge">ESTRUTURA DE DADOS II • LINGUAGEM C</div>
+            <h1>Simulador Passo a Passo: <span>Ordenação Externa</span></h1>
+        </div>
+
+        <!-- BOTÕES DE ALTERNÂNCIA QUICKSORT <-> HEAPSORT -->
+        <div class="method-switcher" role="group" aria-label="Alternar método de ordenação na RAM">
+            <span class="switcher-label">Método na RAM:</span>
+            <button id="btn-mode-quicksort" class="method-btn active" onclick="switchMethod('quicksort')">
+                <span class="method-icon">⚡</span>
+                <div class="method-text">
+                    <strong>QuickSort</strong>
+                    <small>Particionamento + Pivô</small>
+                </div>
+            </button>
+            <button id="btn-mode-heapsort" class="method-btn" onclick="switchMethod('heapsort')">
+                <span class="method-icon">🌳</span>
+                <div class="method-text">
+                    <strong>HeapSort</strong>
+                    <small>Árvore Max-Heap + Heapify</small>
+                </div>
+            </button>
+        </div>
+
+        <div class="header-actions">
+            <button class="btn-secondary" onclick="toggleConfigModal()" title="Personalizar dados do arquivo de entrada">
+                ⚙️ Configurar Dados
+            </button>
+            <button class="btn-secondary" onclick="toggleCompareModal()" title="Tabela comparativa QuickSort vs HeapSort na Ordenação Externa">
+                📊 Comparar Métodos
+            </button>
+        </div>
+    </header>
+
+    <!-- BARRA DE CONTROLE DE APRESENTAÇÃO (PASSO A PASSO MANUAL) -->
+    <section class="presentation-bar">
+        <div class="step-controls">
+            <button id="btn-reset" class="ctrl-btn" onclick="goToStep(0)" title="Voltar ao início (Tecla Home)">
+                ⏮ Início
+            </button>
+            <button id="btn-prev" class="ctrl-btn" onclick="prevStep()" title="Voltar um passo (Seta Esquerda ←)">
+                ◀ Passo Anterior
+            </button>
+            <button id="btn-next" class="ctrl-btn ctrl-btn-primary" onclick="nextStep()" title="Avançar para o próximo passo após sua explicação (Seta Direita → ou Espaço)">
+                ▶ PRÓXIMO PASSO (Avançar Explicação)
+            </button>
+            <button id="btn-next-phase" class="ctrl-btn ctrl-btn-accent" onclick="nextPhase()" title="Avançar direto para a próxima fase/run">
+                ⏭ Próxima Fase
+            </button>
+        </div>
+
+        <div class="step-progress-area">
+            <div class="step-counter-row">
+                <span id="step-counter-badge" class="badge-step">PASSO 1 / 60</span>
+                <span id="phase-badge" class="badge-phase">FASE 0: Inicialização</span>
+                <span class="keyboard-hint">💡 Dica: Use as teclas <kbd>→</kbd> ou <kbd>Espaço</kbd> para avançar e <kbd>←</kbd> para voltar</span>
+            </div>
+            <div class="progress-track">
+                <div id="progress-fill" class="progress-fill" style="width: 0%"></div>
+            </div>
+            <!-- PÍLULAS DE NAVEGAÇÃO RÁPIDA POR FASE -->
+            <div id="phase-pills" class="phase-pills"></div>
+        </div>
+    </section>
+
+    <!-- CARTÃO DE ROTEIRO DE EXPLICAÇÃO (PARA O APRESENTADOR LER/EXPLICAR) -->
+    <section class="speaker-banner">
+        <div class="speaker-left">
+            <div class="speaker-tag">🎙️ ROTEIRO DE EXPLICAÇÃO DO PASSO ATUAL</div>
+            <h2 id="step-title">Carregando simulação...</h2>
+            <p id="step-description">Use o botão "Próximo Passo" para avançar cada etapa individualmente no seu ritmo.</p>
+        </div>
+        <div class="speaker-right">
+            <div class="op-card">
+                <span class="op-label">Operação em Execução (C):</span>
+                <code id="step-c-call">fopen("entrada.bin", "rb");</code>
+                <div id="step-complexity-note" class="op-note">Memória RAM: M = 4 registros | Disco: N = 12 registros</div>
+            </div>
+        </div>
+    </section>
+
+    <!-- ÁREA PRINCIPAL: ESQUEMA EM BLOCOS E SETAS (ESQUERDA) + CÓDIGO EM C (DIREITA) -->
+    <main class="workspace-grid">
+        <!-- COLUNA ESQUERDA: ESQUEMA EM BLOCOS E SETAS -->
+        <div class="diagram-column">
+            <!-- 1. ESQUEMA MACRO DE ARQUITETURA (PIPELINE COM BLOCOS E SETAS) -->
+            <div class="panel-card macro-pipeline-card">
+                <div class="panel-header">
+                    <h3>📐 Esquema Geral em Blocos e Setas (Fluxo da Ordenação Externa)</h3>
+                    <span class="legend-inline">
+                        <span class="dot dot-disk"></span> Disco Secundário
+                        <span class="dot dot-ram"></span> Memória RAM (M=4)
+                        <span class="dot dot-active"></span> Fluxo Ativo no Passo
+                    </span>
+                </div>
+                <div class="macro-flowchart">
+                    <div id="macro-node-input" class="macro-node disk-node">
+                        <div class="macro-node-icon">💿</div>
+                        <div class="macro-node-title">1. Disco: Entrada</div>
+                        <div class="macro-node-sub"><code>entrada.bin</code> (N=12)</div>
+                    </div>
+
+                    <div id="macro-arrow-read" class="macro-arrow">
+                        <span class="arrow-label"><code>fread()</code><br>Bloco M=4</span>
+                        <div class="arrow-line"><span class="arrow-head">➤</span></div>
+                    </div>
+
+                    <div id="macro-node-ram-sort" class="macro-node ram-node">
+                        <div class="macro-node-icon">🧠</div>
+                        <div class="macro-node-title">2. RAM: Ordenação</div>
+                        <div id="macro-ram-method-label" class="macro-node-sub"><code>quicksort()</code></div>
+                    </div>
+
+                    <div id="macro-arrow-write-run" class="macro-arrow">
+                        <span class="arrow-label"><code>fwrite()</code><br>Gera Run</span>
+                        <div class="arrow-line"><span class="arrow-head">➤</span></div>
+                    </div>
+
+                    <div id="macro-node-runs" class="macro-node disk-node">
+                        <div class="macro-node-icon">🗂️</div>
+                        <div class="macro-node-title">3. Disco: Runs Temp</div>
+                        <div class="macro-node-sub"><code>run_0..run_2.bin</code></div>
+                    </div>
+
+                    <div id="macro-arrow-merge" class="macro-arrow">
+                        <span class="arrow-label"><code>fread()</code><br>1 de cada Run</span>
+                        <div class="arrow-line"><span class="arrow-head">➤</span></div>
+                    </div>
+
+                    <div id="macro-node-ram-merge" class="macro-node ram-node">
+                        <div class="macro-node-icon">⚖️</div>
+                        <div class="macro-node-title">4. RAM: Intercalação</div>
+                        <div class="macro-node-sub">K-Way Merge (Menor)</div>
+                    </div>
+
+                    <div id="macro-arrow-write-out" class="macro-arrow">
+                        <span class="arrow-label"><code>fwrite()</code><br>Menor Valor</span>
+                        <div class="arrow-line"><span class="arrow-head">➤</span></div>
+                    </div>
+
+                    <div id="macro-node-output" class="macro-node disk-node out-node">
+                        <div class="macro-node-icon">✅</div>
+                        <div class="macro-node-title">5. Disco: Saída</div>
+                        <div class="macro-node-sub"><code>saida.bin</code> (Ordenado)</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 2. SIMULAÇÃO DETALHADA: DISCO -> RAM -> RUNS -> SAÍDA -->
+            <div class="simulation-stage">
+                <!-- BLOCO A: DISCO SECUNDÁRIO (ARQUIVO DE ENTRADA) -->
+                <div id="stage-disk-input" class="stage-block disk-stage">
+                    <div class="stage-header">
+                        <div class="stage-title">
+                            <span class="stage-badge badge-disk">DISCO SECUNDÁRIO</span>
+                            <h4>Arquivo Original Desordenado: <code>entrada.bin</code></h4>
+                        </div>
+                        <div class="stage-meta" id="input-disk-meta">12 registros (3 blocos de M=4)</div>
+                    </div>
+                    <div id="input-file-blocks" class="disk-tape-container"></div>
+                </div>
+
+                <!-- SETA DE TRANSFERÊNCIA 1: DISCO (ENTRADA) -> MEMÓRIA RAM -->
+                <div id="transfer-arrow-top" class="transfer-connector">
+                    <div class="connector-line">
+                        <span class="connector-arrow">⬇</span>
+                        <span id="transfer-top-label" class="connector-badge">Leitura em Bloco: <code>fread(buffer, sizeof(int), 4, entrada)</code></span>
+                        <span class="connector-arrow">⬇</span>
+                    </div>
+                </div>
+
+                <!-- BLOCO B: MEMÓRIA PRINCIPAL (RAM) -->
+                <div id="stage-ram" class="stage-block ram-stage">
+                    <div class="stage-header">
+                        <div class="stage-title">
+                            <span class="stage-badge badge-ram">MEMÓRIA PRINCIPAL (RAM)</span>
+                            <h4 id="ram-stage-heading">Buffer Interno (Capacidade Máxima: M = 4 registros)</h4>
+                        </div>
+                        <div class="stage-meta" id="ram-status-badge">Aguardando leitura...</div>
+                    </div>
+
+                    <!-- MODO FASE 1: ORDENAÇÃO INTERNA NA RAM (QUICKSORT OU HEAPSORT) -->
+                    <div id="ram-sort-view" class="ram-content-grid">
+                        <!-- Lado Esquerdo da RAM: Vetor buffer[0..3] com Setas de Troca/Comparação e Ponteiros -->
+                        <div class="ram-array-box">
+                            <div class="subbox-title">
+                                <span>Vetor na RAM: <code>int buffer[4]</code></span>
+                                <span id="ram-partition-range" class="range-pill"></span>
+                            </div>
+
+                            <!-- SVG para Setas Curvas de Comparação e Troca acima dos blocos do vetor -->
+                            <div class="ram-vector-wrapper">
+                                <svg id="ram-arrows-svg" class="ram-arrows-svg" viewBox="0 0 460 72" preserveAspectRatio="none"></svg>
+                                <div id="ram-cells-container" class="ram-cells-row"></div>
+                                <div id="ram-pointers-container" class="ram-pointers-row"></div>
+                            </div>
+
+                            <!-- Legenda de Cores dos Blocos na RAM -->
+                            <div class="ram-mini-legend">
+                                <span><i class="swatch sw-pivot"></i> Pivô / Raiz Heap</span>
+                                <span><i class="swatch sw-compare"></i> Comparando</span>
+                                <span><i class="swatch sw-swap"></i> Trocando (Swap)</span>
+                                <span><i class="swatch sw-sorted"></i> Posição Definitiva</span>
+                            </div>
+                        </div>
+
+                        <!-- Lado Direito da RAM: Esquema Específico do Método (QuickSort Partição OU HeapSort Árvore Binária) -->
+                        <div class="ram-method-box">
+                            <div class="subbox-title">
+                                <span id="method-visual-title">Esquema de Particionamento (QuickSort)</span>
+                            </div>
+                            <div id="method-visual-canvas" class="method-visual-canvas"></div>
+                        </div>
+                    </div>
+
+                    <!-- MODO FASE 2: INTERCALAÇÃO K-WAY MERGE NA RAM -->
+                    <div id="ram-merge-view" class="ram-merge-container hidden">
+                        <div class="merge-architecture">
+                            <!-- Coluna 1: Buffers de Entrada na RAM (1 elemento vindo de cada Run) -->
+                            <div class="merge-col">
+                                <div class="merge-col-title">1. Buffers de Entrada na RAM<br><small><code>int cabeca[3]</code> (1 elemento por Run)</small></div>
+                                <div id="merge-ram-inputs" class="merge-inputs-list"></div>
+                            </div>
+
+                            <!-- Setas Convergentes para o Comparador / Min-Heap -->
+                            <div class="merge-arrows-col">
+                                <svg class="merge-flow-svg" viewBox="0 0 90 180">
+                                    <defs>
+                                        <marker id="m-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+                                            <path d="M 0 1 L 10 5 L 0 9 z" fill="#38bdf8"/>
+                                        </marker>
+                                    </defs>
+                                    <path d="M 5 35 C 45 35, 45 90, 82 90" stroke="#38bdf8" stroke-width="2.5" fill="none" stroke-dasharray="4 3" marker-end="url(#m-arrow)"/>
+                                    <path d="M 5 90 L 82 90" stroke="#38bdf8" stroke-width="2.5" fill="none" stroke-dasharray="4 3" marker-end="url(#m-arrow)"/>
+                                    <path d="M 5 145 C 45 145, 45 90, 82 90" stroke="#38bdf8" stroke-width="2.5" fill="none" stroke-dasharray="4 3" marker-end="url(#m-arrow)"/>
+                                </svg>
+                            </div>
+
+                            <!-- Coluna 2: Seletor de Menor Valor / Min-Heap na RAM -->
+                            <div class="merge-col merge-selector-col">
+                                <div class="merge-col-title">2. Seleção do Menor na RAM<br><small>Comparação K-Caminhos</small></div>
+                                <div id="merge-winner-box" class="merge-winner-box"></div>
+                            </div>
+
+                            <!-- Seta para Saída -->
+                            <div class="merge-arrows-col">
+                                <div class="horizontal-flow-arrow">
+                                    <span><code>fwrite()</code></span>
+                                    <div class="h-arrow-line">➔</div>
+                                    <small>Para Disco</small>
+                                </div>
+                            </div>
+
+                            <!-- Coluna 3: Destino no Arquivo Final -->
+                            <div class="merge-col">
+                                <div class="merge-col-title">3. Escrita Sequencial<br><small>Enviado para <code>saida.bin</code></small></div>
+                                <div id="merge-last-written" class="merge-written-preview"></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- SETA DE TRANSFERÊNCIA 2: MEMÓRIA RAM <-> DISCO (RUNS E SAÍDA) -->
+                <div id="transfer-arrow-bottom" class="transfer-connector">
+                    <div class="connector-line">
+                        <span id="transfer-bot-arrow-left" class="connector-arrow">⬇</span>
+                        <span id="transfer-bottom-label" class="connector-badge">Gravação da Run: <code>fwrite(buffer, sizeof(int), 4, f_run)</code></span>
+                        <span id="transfer-bot-arrow-right" class="connector-arrow">⬇</span>
+                    </div>
+                </div>
+
+                <!-- BLOCO C: DISCO SECUNDÁRIO — RUNS TEMPORÁRIAS E ARQUIVO FINAL ORDENADO -->
+                <div class="disk-bottom-grid">
+                    <!-- Runs Temporárias no Disco -->
+                    <div id="stage-disk-runs" class="stage-block disk-stage">
+                        <div class="stage-header">
+                            <div class="stage-title">
+                                <span class="stage-badge badge-runs">DISCO SECUNDÁRIO (TEMP)</span>
+                                <h4>Partições Ordenadas (Runs): <code>run_0.bin</code>, <code>run_1.bin</code>, <code>run_2.bin</code></h4>
+                            </div>
+                        </div>
+                        <div id="runs-container" class="runs-list-container"></div>
+                    </div>
+
+                    <!-- Arquivo Final Ordenado no Disco -->
+                    <div id="stage-disk-output" class="stage-block disk-stage output-stage">
+                        <div class="stage-header">
+                            <div class="stage-title">
+                                <span class="stage-badge badge-output">DISCO SECUNDÁRIO (FINAL)</span>
+                                <h4>Arquivo Final Ordenado: <code>saida.bin</code></h4>
+                            </div>
+                            <div id="output-progress-meta" class="stage-meta">0 / 12 gravados</div>
+                        </div>
+                        <div id="output-file-blocks" class="output-tape-container"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- COLUNA DIREITA: CÓDIGO EM C E ESTADO DAS VARIÁVEIS -->
+        <aside class="code-column">
+            <!-- INSPETOR DE VARIÁVEIS EM C E CONTADORES DE CUSTO -->
+            <div class="panel-card inspector-card">
+                <div class="panel-header">
+                    <h3>🔍 Estado das Variáveis em C &amp; Métricas</h3>
+                    <span id="active-func-badge" class="func-badge">main()</span>
+                </div>
+                <div class="metrics-strip">
+                    <div class="metric-item">
+                        <span class="metric-label">Leituras Disco (<code>fread</code>)</span>
+                        <strong id="metric-reads" class="metric-val">0</strong>
+                    </div>
+                    <div class="metric-item">
+                        <span class="metric-label">Escritas Disco (<code>fwrite</code>)</span>
+                        <strong id="metric-writes" class="metric-val">0</strong>
+                    </div>
+                    <div class="metric-item">
+                        <span class="metric-label">Comparações RAM</span>
+                        <strong id="metric-comps" class="metric-val">0</strong>
+                    </div>
+                    <div class="metric-item">
+                        <span class="metric-label">Trocas RAM (<code>swap</code>)</span>
+                        <strong id="metric-swaps" class="metric-val">0</strong>
+                    </div>
+                </div>
+                <div id="vars-watch-grid" class="vars-watch-grid"></div>
+            </div>
+
+            <!-- PAINEL DO CÓDIGO EM C COM DESTAQUE DE LINHA SINCRONIZADO -->
+            <div class="panel-card code-card">
+                <div class="panel-header code-panel-header">
+                    <div>
+                        <h3>💻 Código em C (<code>ordenacao_externa.c</code>)</h3>
+                        <small id="code-subtitle">Sincronizado passo a passo com os blocos ao lado</small>
+                    </div>
+                    <button class="btn-copy-code" onclick="copyCurrentCode()" title="Copiar código C completo">
+                        📋 Copiar Código C
+                    </button>
+                </div>
+                <div id="code-viewer" class="code-viewer"></div>
+            </div>
+        </aside>
+    </main>
+
+    <!-- MODAL 1: CONFIGURAR DADOS DE ENTRADA -->
+    <div id="config-modal" class="modal-backdrop hidden">
+        <div class="modal-card">
+            <div class="modal-header">
+                <h3>⚙️ Configurar Dados da Simulação</h3>
+                <button class="modal-close" onclick="toggleConfigModal()">✕</button>
+            </div>
+            <div class="modal-body">
+                <p>Personalize os 12 números do arquivo <code>entrada.bin</code> no disco (separados por vírgula) ou escolha um conjunto de teste:</p>
+                <label class="form-label" for="custom-array-input">Registros em <code>entrada.bin</code> (12 inteiros):</label>
+                <input id="custom-array-input" type="text" class="form-input" value="45, 12, 78, 23, 89, 34, 15, 67, 51, 8, 92, 29">
+                <div class="preset-buttons">
+                    <button class="btn-secondary" onclick="setPresetData([45, 12, 78, 23, 89, 34, 15, 67, 51, 8, 92, 29])">Padrão Didático</button>
+                    <button class="btn-secondary" onclick="setPresetData([99, 85, 74, 61, 55, 42, 38, 27, 19, 14, 9, 3])">Ordem Inversa (Pior Caso)</button>
+                    <button class="btn-secondary" onclick="generateRandomPreset()">🎲 Gerar Aleatório</button>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button class="btn-secondary" onclick="toggleConfigModal()">Cancelar</button>
+                <button class="ctrl-btn ctrl-btn-primary" onclick="applyCustomData()">Aplicar e Reiniciar Simulação</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL 2: COMPARATIVO QUICKSORT VS HEAPSORT NA ORDENAÇÃO EXTERNA -->
+    <div id="compare-modal" class="modal-backdrop hidden">
+        <div class="modal-card modal-wide">
+            <div class="modal-header">
+                <h3>📊 Comparativo Didático: QuickSort vs HeapSort na Ordenação Externa</h3>
+                <button class="modal-close" onclick="toggleCompareModal()">✕</button>
+            </div>
+            <div class="modal-body">
+                <p>Use este resumo durante a apresentação para explicar por que e quando escolher <strong>QuickSort</strong> ou <strong>HeapSort</strong> na geração das Runs na Memória RAM:</p>
+                <table class="compare-table">
+                    <thead>
+                        <tr>
+                            <th>Critério</th>
+                            <th>⚡ Ordenação Externa + QuickSort</th>
+                            <th>🌳 Ordenação Externa + HeapSort</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td><strong>Papel na Ordenação Externa</strong></td>
+                            <td>Ordena rapidamente cada bloco de tamanho $M$ carregado na RAM antes de gravar a Run no disco.</td>
+                            <td>Transforma o bloco de tamanho $M$ na RAM em um <em>Max-Heap</em> (árvore binária em vetor) e extrai a raiz repetidamente.</td>
+                        </tr>
+                        <tr>
+                            <td><strong>Complexidade Caso Médio (RAM)</strong></td>
+                            <td>$O(M \log M)$ — Constantes muito baixas, excelente localidade de cache.</td>
+                            <td>$O(M \log M)$ — Faz um pouco mais de comparações e saltos de memória na árvore.</td>
+                        </tr>
+                        <tr>
+                            <td><strong>Complexidade Pior Caso (RAM)</strong></td>
+                            <td>$O(M^2)$ — Ocorre se o pivô escolhido for sempre o menor ou maior elemento (ex: dados já ordenados).</td>
+                            <td>$O(M \log M)$ <strong>Garantido!</strong> — Nunca degrada para quadrático, independente da entrada.</td>
+                        </tr>
+                        <tr>
+                            <td><strong>Uso de Memória Auxiliar na RAM</strong></td>
+                            <td>$O(\log M)$ na pilha de recursão ($O(M)$ no pior caso sem cauda).</td>
+                            <td>$O(1)$ (In-place estrito! Não usa pilha de recursão profunda, ideal quando a RAM está no limite).</td>
+                        </tr>
+                        <tr>
+                            <td><strong>Vantagem Extra do Heap na Ordenação Externa</strong></td>
+                            <td>Mais veloz para ordenar um vetor fixo já carregado na RAM.</td>
+                            <td>A estrutura de <strong>Heap (Min-Heap)</strong> também pode ser usada na <strong>Seleção por Substituição</strong> (gerar runs maiores que a RAM, em média $2M$) e na <strong>Intercalação K-Way</strong>!</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+            <div class="modal-footer">
+                <button class="ctrl-btn ctrl-btn-primary" onclick="toggleCompareModal()">Fechar Resumo</button>
+            </div>
+        </div>
+    </div>
+
+    <script src="script.js"></script>
+</body>
+</html>
