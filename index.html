@@ -100,7 +100,7 @@
                     <h3>📐 Esquema Geral em Blocos e Setas (Fluxo da Ordenação Externa)</h3>
                     <span class="legend-inline">
                         <span class="dot dot-disk"></span> Disco Secundário
-                        <span class="dot dot-ram"></span> Memória RAM (M=4)
+                        <span class="dot dot-ram"></span> <span id="legend-ram-label">Memória RAM (M=4)</span>
                         <span class="dot dot-active"></span> Fluxo Ativo no Passo
                     </span>
                 </div>
@@ -108,11 +108,11 @@
                     <div id="macro-node-input" class="macro-node disk-node">
                         <div class="macro-node-icon">💿</div>
                         <div class="macro-node-title">1. Disco: Entrada</div>
-                        <div class="macro-node-sub"><code>entrada.bin</code> (N=12)</div>
+                        <div id="macro-input-sub" class="macro-node-sub"><code>entrada.bin</code> (N=12)</div>
                     </div>
 
                     <div id="macro-arrow-read" class="macro-arrow">
-                        <span class="arrow-label"><code>fread()</code><br>Bloco M=4</span>
+                        <span id="macro-read-label" class="arrow-label"><code>fread()</code><br>Bloco M=4</span>
                         <div class="arrow-line"><span class="arrow-head">➤</span></div>
                     </div>
 
@@ -130,7 +130,7 @@
                     <div id="macro-node-runs" class="macro-node disk-node">
                         <div class="macro-node-icon">🗂️</div>
                         <div class="macro-node-title">3. Disco: Runs Temp</div>
-                        <div class="macro-node-sub"><code>run_0..run_2.bin</code></div>
+                        <div id="macro-runs-sub" class="macro-node-sub"><code>run_0..run_2.bin</code></div>
                     </div>
 
                     <div id="macro-arrow-merge" class="macro-arrow">
@@ -192,10 +192,10 @@
 
                     <!-- MODO FASE 1: ORDENAÇÃO INTERNA NA RAM (QUICKSORT OU HEAPSORT) -->
                     <div id="ram-sort-view" class="ram-content-grid">
-                        <!-- Lado Esquerdo da RAM: Vetor buffer[0..3] com Setas de Troca/Comparação e Ponteiros -->
+                        <!-- Lado Esquerdo da RAM: Vetor buffer[0..M-1] com Setas de Troca/Comparação e Ponteiros -->
                         <div class="ram-array-box">
                             <div class="subbox-title">
-                                <span>Vetor na RAM: <code>int buffer[4]</code></span>
+                                <span>Vetor na RAM: <code id="ram-buffer-decl">int buffer[4]</code></span>
                                 <span id="ram-partition-range" class="range-pill"></span>
                             </div>
 
@@ -229,13 +229,13 @@
                         <div class="merge-architecture">
                             <!-- Coluna 1: Buffers de Entrada na RAM (1 elemento vindo de cada Run) -->
                             <div class="merge-col">
-                                <div class="merge-col-title">1. Buffers de Entrada na RAM<br><small><code>int cabeca[3]</code> (1 elemento por Run)</small></div>
+                                <div class="merge-col-title">1. Buffers de Entrada na RAM<br><small><code id="merge-cabeca-decl">int cabeca[3]</code> (1 elemento por Run)</small></div>
                                 <div id="merge-ram-inputs" class="merge-inputs-list"></div>
                             </div>
 
                             <!-- Setas Convergentes para o Comparador / Min-Heap -->
                             <div class="merge-arrows-col">
-                                <svg class="merge-flow-svg" viewBox="0 0 90 180">
+                                <svg id="merge-flow-svg" class="merge-flow-svg" viewBox="0 0 90 180">
                                     <defs>
                                         <marker id="m-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
                                             <path d="M 0 1 L 10 5 L 0 9 z" fill="#38bdf8"/>
@@ -287,7 +287,7 @@
                         <div class="stage-header">
                             <div class="stage-title">
                                 <span class="stage-badge badge-runs">DISCO SECUNDÁRIO (TEMP)</span>
-                                <h4>Partições Ordenadas (Runs): <code>run_0.bin</code>, <code>run_1.bin</code>, <code>run_2.bin</code></h4>
+                                <h4 id="runs-stage-heading">Partições Ordenadas (Runs): <code>run_0.bin</code>, <code>run_1.bin</code>, <code>run_2.bin</code></h4>
                             </div>
                         </div>
                         <div id="runs-container" class="runs-list-container"></div>
@@ -360,19 +360,44 @@
 
     <!-- MODAL 1: CONFIGURAR DADOS DE ENTRADA -->
     <div id="config-modal" class="modal-backdrop hidden">
-        <div class="modal-card">
+        <div class="modal-card modal-config-card">
             <div class="modal-header">
                 <h3>⚙️ Configurar Dados da Simulação</h3>
                 <button class="modal-close" onclick="toggleConfigModal()">✕</button>
             </div>
             <div class="modal-body">
-                <p>Personalize os 12 números do arquivo <code>entrada.bin</code> no disco (separados por vírgula) ou escolha um conjunto de teste:</p>
-                <label class="form-label" for="custom-array-input">Registros em <code>entrada.bin</code> (12 inteiros):</label>
-                <input id="custom-array-input" type="text" class="form-input" value="45, 12, 78, 23, 89, 34, 15, 67, 51, 8, 92, 29">
+                <p>Defina a capacidade do buffer na Memória RAM (<code>M</code>), a quantidade total de registros no disco (<code>N</code>) e os valores de <code>entrada.bin</code>:</p>
+
+                <div class="config-params-grid">
+                    <div class="config-field">
+                        <label class="form-label" for="config-ram-size">🧠 Elementos no Buffer RAM (<code>M</code> / <code>TAM_RAM</code>):</label>
+                        <input id="config-ram-size" type="number" min="2" max="16" value="4" class="form-input form-input-num" oninput="onConfigDimensionsChange('ram')">
+                        <small class="field-hint">Mínimo: 2 • Máximo: 16 elementos na RAM por vez</small>
+                    </div>
+                    <div class="config-field">
+                        <label class="form-label" for="config-total-elements">💿 Total de Elementos no Disco (<code>N</code> / <code>TOTAL_REG</code>):</label>
+                        <input id="config-total-elements" type="number" min="2" max="60" value="12" class="form-input form-input-num" oninput="onConfigDimensionsChange('total')">
+                        <small class="field-hint">Mínimo: 2 • Máximo: 60 elementos em <code>entrada.bin</code></small>
+                    </div>
+                </div>
+
+                <div id="config-summary-box" class="config-summary-box">
+                    📊 Com <strong>N = 12</strong> no disco e buffer <strong>M = 4</strong> na RAM ➔ Serão geradas <strong>K = 3 Runs</strong> temporárias.
+                </div>
+
+                <div class="form-label-row">
+                    <label class="form-label" for="custom-array-input">Registros em <code>entrada.bin</code> (separados por vírgula):</label>
+                    <span id="config-elements-counter" class="elements-counter-badge">12 / 12 elementos</span>
+                </div>
+                <textarea id="custom-array-input" rows="3" class="form-input form-textarea" oninput="updateConfigSummary()">45, 12, 78, 23, 89, 34, 15, 67, 51, 8, 92, 29</textarea>
+
+                <div class="preset-section-label">Conjuntos prontos de teste:</div>
                 <div class="preset-buttons">
-                    <button class="btn-secondary" onclick="setPresetData([45, 12, 78, 23, 89, 34, 15, 67, 51, 8, 92, 29])">Padrão Didático</button>
-                    <button class="btn-secondary" onclick="setPresetData([99, 85, 74, 61, 55, 42, 38, 27, 19, 14, 9, 3])">Ordem Inversa (Pior Caso)</button>
-                    <button class="btn-secondary" onclick="generateRandomPreset()">🎲 Gerar Aleatório</button>
+                    <button class="btn-secondary" onclick="applyPresetConfig(4, [45, 12, 78, 23, 89, 34, 15, 67, 51, 8, 92, 29])">Padrão (M=4, N=12)</button>
+                    <button class="btn-secondary" onclick="applyPresetConfig(4, [64, 18, 91, 7, 53, 29, 82, 11, 46, 35])">Bloco Parcial (M=4, N=10)</button>
+                    <button class="btn-secondary" onclick="applyPresetConfig(6, [58, 14, 79, 31, 95, 22, 47, 8, 66, 39, 84, 17, 73, 26, 90, 12, 51, 63])">Buffer M=6 (N=18)</button>
+                    <button class="btn-secondary" onclick="generateReversePreset()">📉 Ordem Inversa (N atual)</button>
+                    <button class="btn-secondary" onclick="generateRandomPreset()">🎲 Gerar Aleatório (N atual)</button>
                 </div>
             </div>
             <div class="modal-footer">

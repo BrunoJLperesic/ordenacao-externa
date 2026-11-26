@@ -1,11 +1,14 @@
 /* ============================================================================
  * SIMULADOR INTERATIVO DE ORDENAÇÃO EXTERNA EM C (QUICKSORT & HEAPSORT)
- * Controle passo a passo manual, esquema em blocos e setas, árvore Heap e código C
+ * Buffer RAM (M) e Total de Elementos (N) configuráveis, passo a passo e código C
  * ============================================================================ */
 
-const RAM_SIZE = 4;
-const TOTAL_ELEMENTS = 12;
+const MIN_RAM_SIZE = 2;
+const MAX_RAM_SIZE = 16;
+const MIN_TOTAL_ELEMENTS = 2;
+const MAX_TOTAL_ELEMENTS = 60;
 
+let ramSize = 4;
 let currentMethod = 'quicksort'; // 'quicksort' | 'heapsort'
 let inputArray = [45, 12, 78, 23, 89, 34, 15, 67, 51, 8, 92, 29];
 let steps = [];
@@ -21,11 +24,13 @@ function getExportFilename(method = currentMethod) {
         : 'ordenacao_externa_quicksort.c';
 }
 
-function getCodeLinesForMethod(method = currentMethod, data = inputArray) {
+function getCodeLinesForMethod(method = currentMethod, data = inputArray, mSize = ramSize) {
     const isHeap = (method === 'heapsort');
-    const dadosInit = (data && data.length === TOTAL_ELEMENTS)
-        ? data.join(', ')
-        : '45, 12, 78, 23, 89, 34, 15, 67, 51, 8, 92, 29';
+    const safeData = (Array.isArray(data) && data.length >= MIN_TOTAL_ELEMENTS)
+        ? data
+        : [45, 12, 78, 23, 89, 34, 15, 67, 51, 8, 92, 29];
+    const nTotal = safeData.length;
+    const dadosInit = safeData.join(', ');
 
     const header = [
         isHeap
@@ -34,8 +39,8 @@ function getCodeLinesForMethod(method = currentMethod, data = inputArray) {
         "#include <stdio.h>",
         "#include <stdlib.h>",
         "",
-        "#define TAM_RAM 4       /* Capacidade maxima da Memoria RAM (M = 4) */",
-        "#define TOTAL_REG 12    /* Total de registros no disco (N = 12)     */",
+        `#define TAM_RAM ${mSize}       /* Capacidade maxima da Memoria RAM (M = ${mSize}) */`,
+        `#define TOTAL_REG ${nTotal}    /* Total de registros no disco (N = ${nTotal})     */`,
         "",
         "void trocar(int *a, int *b) {",
         "    int temp = *a;",
@@ -79,7 +84,7 @@ function getCodeLinesForMethod(method = currentMethod, data = inputArray) {
             "    int i = esq - 1;",
             "    int j;",
             "    for (j = esq; j < dir; j++) {",
-            "        if (buffer[j] <= pivo) {",
+            "        if (buffer[j] <= pivo) {" ,
             "            i++;",
             "            trocar(&buffer[i], &buffer[j]);",
             "        }",
@@ -213,6 +218,7 @@ function getCodeLinesForMethod(method = currentMethod, data = inputArray) {
 
 /* ============================================================================
  * GERADOR DE PASSOS DA SIMULAÇÃO (QUICKSORT E HEAPSORT + K-WAY MERGE)
+ * Suporta qualquer capacidade de buffer M (ramSize) e total de elementos N
  * ============================================================================ */
 function cloneRuns(runs) {
     return runs.map(r => ({
@@ -221,19 +227,32 @@ function cloneRuns(runs) {
     }));
 }
 
-function generateSimulationSteps(data, method) {
+function generateSimulationSteps(data, method, mSize = ramSize) {
+    const totalElements = data.length;
+    const numRuns = Math.ceil(totalElements / mSize);
     const allSteps = [];
     let reads = 0;
     let writes = 0;
     let comps = 0;
     let swaps = 0;
 
-    const runsDisk = [
-        { values: [], headIdx: -1 },
-        { values: [], headIdx: -1 },
-        { values: [], headIdx: -1 }
-    ];
+    const runsDisk = Array.from({ length: numRuns }, () => ({
+        values: [],
+        headIdx: -1
+    }));
     const outputDisk = [];
+
+    function padBuffer(arr) {
+        const res = Array(mSize).fill(null);
+        for (let idx = 0; idx < arr.length && idx < mSize; idx++) {
+            res[idx] = arr[idx];
+        }
+        return res;
+    }
+
+    function emptyPtrs() {
+        return Array.from({ length: mSize }, () => []);
+    }
 
     function pushStep(cfg) {
         allSteps.push({
@@ -242,21 +261,21 @@ function generateSimulationSteps(data, method) {
             title: cfg.title || '',
             description: cfg.description || '',
             cCall: cfg.cCall || '',
-            note: cfg.note || `Memória RAM: M = ${RAM_SIZE} registros | Disco: N = ${TOTAL_ELEMENTS} registros`,
+            note: cfg.note || `Memória RAM: M = ${mSize} registros | Disco: N = ${totalElements} registros`,
             activeFunc: cfg.activeFunc || 'main()',
             codeLines: cfg.codeLines || [1],
             macroNode: cfg.macroNode || 'input',
             macroArrow: cfg.macroArrow || null,
-            transferTop: cfg.transferTop || { active: false, text: 'Leitura em Bloco: fread(buffer, sizeof(int), 4, entrada)' },
+            transferTop: cfg.transferTop || { active: false, text: `Leitura em Bloco: fread(buffer, sizeof(int), ${mSize}, entrada)` },
             transferBottom: cfg.transferBottom || { active: false, direction: 'down', text: 'Gravação no Disco: fwrite(...)' },
             inputDisk: {
                 readingChunk: cfg.readingChunk !== undefined ? cfg.readingChunk : -1,
                 processedCount: cfg.processedCount !== undefined ? cfg.processedCount : 0
             },
             ramMode: cfg.ramMode || 'sort',
-            ramBuffer: cfg.ramBuffer ? [...cfg.ramBuffer] : [null, null, null, null],
-            ramStates: cfg.ramStates ? [...cfg.ramStates] : ['', '', '', ''],
-            ramPointers: cfg.ramPointers ? cfg.ramPointers.map(p => [...p]) : [[], [], [], []],
+            ramBuffer: cfg.ramBuffer ? padBuffer(cfg.ramBuffer) : Array(mSize).fill(null),
+            ramStates: cfg.ramStates ? [...cfg.ramStates] : Array(mSize).fill(''),
+            ramPointers: cfg.ramPointers ? cfg.ramPointers.map(p => [...p]) : emptyPtrs(),
             ramArrow: cfg.ramArrow ? { ...cfg.ramArrow } : null,
             qsDetails: cfg.qsDetails ? { ...cfg.qsDetails } : null,
             heapDetails: cfg.heapDetails ? { ...cfg.heapDetails } : null,
@@ -271,74 +290,75 @@ function generateSimulationSteps(data, method) {
     }
 
     const isHeap = (method === 'heapsort');
-    const lineOffset = isHeap ? 3 : 0; // Ajuste de linhas para gerarRuns/intercalarRuns entre os 2 códigos
+    const lineOffset = isHeap ? 3 : 0;
 
     // PASSO 1: Visão geral do problema da Ordenação Externa
     pushStep({
         phaseId: 'init',
         phaseLabel: 'FASE 0: Problema & Inicialização',
         title: `Por que usar Ordenação Externa? (${isHeap ? 'Método HeapSort' : 'Método QuickSort'})`,
-        description: `Temos o arquivo "entrada.bin" no Disco Secundário com N = 12 registros desordenados, mas nossa Memória Principal (RAM) suporta apenas M = 4 registros por vez. A Ordenação Externa resolve isso em 2 fases: (1) Geração de partições ordenadas (Runs) usando ${isHeap ? 'HeapSort' : 'QuickSort'} na RAM e (2) Intercalação K-Way Merge.`,
-        cCall: `FILE *entrada = fopen("entrada.bin", "rb"); buffer = (int *)malloc(4 * sizeof(int));`,
-        note: `Restrição física: N (12) > M (4) → Serão geradas K = 12 / 4 = 3 Runs no disco.`,
+        description: `Temos o arquivo "entrada.bin" no Disco Secundário com N = ${totalElements} registros desordenados e nossa Memória Principal (RAM) comporta M = ${mSize} registros no buffer. A Ordenação Externa atua em 2 fases: (1) Geração de ${numRuns} ${numRuns === 1 ? 'partição ordenada (Run)' : 'partições ordenadas (Runs)'} usando ${isHeap ? 'HeapSort' : 'QuickSort'} na RAM e (2) Intercalação K-Way Merge.`,
+        cCall: `FILE *entrada = fopen("entrada.bin", "rb"); buffer = (int *)malloc(${mSize} * sizeof(int));`,
+        note: `Configuração: N = ${totalElements} no disco | Buffer M = ${mSize} na RAM ➔ K = ⌈${totalElements}/${mSize}⌉ = ${numRuns} ${numRuns === 1 ? 'Run' : 'Runs'}.`,
         activeFunc: 'gerarRuns()',
         codeLines: [38 + lineOffset, 40 + lineOffset, 42 + lineOffset],
         macroNode: 'input',
-        vars: { N_disco: 12, M_ram: 4, num_runs: 0, metodo_RAM: isHeap ? '"HeapSort"' : '"QuickSort"' }
+        vars: { N_disco: totalElements, M_ram: mSize, K_runs: numRuns, metodo_RAM: isHeap ? '"HeapSort"' : '"QuickSort"' }
     });
 
-    // FASE 1: GERAÇÃO DAS 3 RUNS (BLOCOS 0, 1 e 2)
-    for (let runIdx = 0; runIdx < 3; runIdx++) {
+    // FASE 1: GERAÇÃO DAS K RUNS
+    for (let runIdx = 0; runIdx < numRuns; runIdx++) {
         const phaseId = `run${runIdx}`;
         const phaseLabel = `FASE 1: Run #${runIdx} (${isHeap ? 'HeapSort' : 'QuickSort'} na RAM)`;
-        const startIdx = runIdx * RAM_SIZE;
-        const buf = data.slice(startIdx, startIdx + RAM_SIZE);
+        const startIdx = runIdx * mSize;
+        const buf = data.slice(startIdx, startIdx + mSize);
+        const lidos = buf.length;
 
         // 1. Leitura em Bloco do Disco para a RAM (fread)
-        reads += RAM_SIZE;
+        reads += lidos;
         pushStep({
             phaseId,
             phaseLabel,
             title: `Run #${runIdx}: Leitura do Bloco ${runIdx} do Disco para a RAM (fread)`,
-            description: `Lemos M = 4 registros consecutivos [${buf.join(', ')}] do arquivo "entrada.bin" no disco diretamente para o vetor "buffer[0..3]" na Memória RAM usando uma única chamada fread().`,
-            cCall: `lidos = (int)fread(buffer, sizeof(int), 4, entrada); // Leu [${buf.join(', ')}]`,
+            description: `Lemos ${lidos} ${lidos === 1 ? 'registro' : 'registros'} [${buf.join(', ')}] do arquivo "entrada.bin" no disco para o vetor "buffer[0..${mSize - 1}]" na Memória RAM${lidos < mSize ? ` (último bloco parcial: lidos = ${lidos} < M = ${mSize})` : ''}.`,
+            cCall: `lidos = (int)fread(buffer, sizeof(int), ${mSize}, entrada); // lidos = ${lidos}`,
             note: `Acesso sequencial em bloco minimiza o tempo de busca (seek) do disco rígido/SSD.`,
             activeFunc: 'gerarRuns()',
             codeLines: [44 + lineOffset],
             macroNode: 'ram-sort',
             macroArrow: 'read',
-            transferTop: { active: true, text: `fread(buffer, sizeof(int), 4, entrada) ➔ [${buf.join(', ')}]` },
+            transferTop: { active: true, text: `fread(buffer, sizeof(int), ${mSize}, entrada) ➔ [${buf.join(', ')}]` },
             readingChunk: runIdx,
             processedCount: startIdx,
             ramBuffer: buf,
             qsDetails: !isHeap ? {
-                esq: 0, dir: 3, pivo: null, i: null, j: null,
+                esq: 0, dir: lidos - 1, pivo: null, i: null, j: null,
                 lessVals: [], greaterVals: [],
-                ruleText: 'Bloco recém-carregado do disco. Prestes a iniciar quicksort(buffer, 0, 3).'
+                ruleText: `Bloco recém-carregado (${lidos} ${lidos === 1 ? 'elemento' : 'elementos'}). Prestes a iniciar quicksort(buffer, 0, ${lidos - 1}).`
             } : null,
             heapDetails: isHeap ? {
-                heapSize: 4, activeParent: -1, leftChild: -1, rightChild: -1, largest: -1,
+                validLen: lidos, heapSize: lidos, activeParent: -1, leftChild: -1, rightChild: -1, largest: -1,
                 treeArrow: null,
-                subphaseText: 'Bloco recém-carregado na RAM. Representado como árvore binária completa para o HeapSort.'
+                subphaseText: `Bloco recém-carregado na RAM (${lidos} ${lidos === 1 ? 'nó' : 'nós'}). Representado como árvore binária completa para o HeapSort.`
             } : null,
-            vars: { num_runs: runIdx, lidos: 4, 'buffer[]': `[${buf.join(', ')}]` }
+            vars: { num_runs: runIdx, lidos, 'buffer[]': `[${buf.join(', ')}]` }
         });
 
         // 2. Ordenação Interna na RAM: QUICKSORT vs HEAPSORT
         if (!isHeap) {
             // ================= SIMULAÇÃO DETALHADA DO QUICKSORT NA RAM =================
-            const sortedFlags = [false, false, false, false];
+            const sortedFlags = Array(mSize).fill(false);
 
             function makeStates(override = {}) {
-                return [0, 1, 2, 3].map(idx => {
+                return Array.from({ length: mSize }, (_, idx) => {
                     if (override[idx]) return override[idx];
-                    return sortedFlags[idx] ? 'sorted' : '';
+                    return (idx < lidos && sortedFlags[idx]) ? 'sorted' : '';
                 });
             }
 
             function simQuickSort(esq, dir) {
                 if (esq >= dir) {
-                    if (esq >= 0 && esq < RAM_SIZE) {
+                    if (esq >= 0 && esq < lidos) {
                         sortedFlags[esq] = true;
                         pushStep({
                             phaseId,
@@ -350,7 +370,7 @@ function generateSimulationSteps(data, method) {
                             codeLines: [28, 29],
                             macroNode: 'ram-sort',
                             readingChunk: runIdx,
-                            processedCount: startIdx + RAM_SIZE,
+                            processedCount: startIdx + lidos,
                             ramBuffer: buf,
                             ramStates: makeStates(),
                             qsDetails: {
@@ -367,7 +387,7 @@ function generateSimulationSteps(data, method) {
                 const pivo = buf[dir];
                 let i = esq - 1;
 
-                const ptrInit = [[], [], [], []];
+                const ptrInit = emptyPtrs();
                 ptrInit[esq].push('esq');
                 ptrInit[dir].push('dir', `pivô=${pivo}`);
 
@@ -381,7 +401,7 @@ function generateSimulationSteps(data, method) {
                     codeLines: [14, 15, 16],
                     macroNode: 'ram-sort',
                     readingChunk: runIdx,
-                    processedCount: startIdx + RAM_SIZE,
+                    processedCount: startIdx + lidos,
                     ramBuffer: buf,
                     ramStates: makeStates({ [dir]: 'pivot' }),
                     ramPointers: ptrInit,
@@ -396,8 +416,8 @@ function generateSimulationSteps(data, method) {
                 for (let j = esq; j < dir; j++) {
                     comps++;
                     const isLessOrEqual = buf[j] <= pivo;
-                    const ptrComp = [[], [], [], []];
-                    if (i >= 0 && i < RAM_SIZE) ptrComp[i].push(`i=${i}`);
+                    const ptrComp = emptyPtrs();
+                    if (i >= 0 && i < lidos) ptrComp[i].push(`i=${i}`);
                     ptrComp[j].push(`j=${j}`);
                     ptrComp[dir].push(`pivô=${pivo}`);
 
@@ -414,7 +434,7 @@ function generateSimulationSteps(data, method) {
                         codeLines: [18, 19],
                         macroNode: 'ram-sort',
                         readingChunk: runIdx,
-                        processedCount: startIdx + RAM_SIZE,
+                        processedCount: startIdx + lidos,
                         ramBuffer: buf,
                         ramStates: makeStates({ [dir]: 'pivot', [j]: 'compare' }),
                         ramPointers: ptrComp,
@@ -439,7 +459,7 @@ function generateSimulationSteps(data, method) {
                             buf[i] = buf[j];
                             buf[j] = temp;
 
-                            const ptrSwap = [[], [], [], []];
+                            const ptrSwap = emptyPtrs();
                             ptrSwap[i].push(`i=${i}`);
                             ptrSwap[j].push(`j=${j}`);
                             ptrSwap[dir].push(`pivô=${pivo}`);
@@ -454,7 +474,7 @@ function generateSimulationSteps(data, method) {
                                 codeLines: [20, 21],
                                 macroNode: 'ram-sort',
                                 readingChunk: runIdx,
-                                processedCount: startIdx + RAM_SIZE,
+                                processedCount: startIdx + lidos,
                                 ramBuffer: buf,
                                 ramStates: makeStates({ [dir]: 'pivot', [i]: 'swap', [j]: 'swap' }),
                                 ramPointers: ptrSwap,
@@ -468,7 +488,7 @@ function generateSimulationSteps(data, method) {
                                 vars: { esq, dir, pivo, i, j }
                             });
                         } else {
-                            const ptrSame = [[], [], [], []];
+                            const ptrSame = emptyPtrs();
                             ptrSame[i].push(`i=j=${i}`);
                             ptrSame[dir].push(`pivô=${pivo}`);
 
@@ -482,7 +502,7 @@ function generateSimulationSteps(data, method) {
                                 codeLines: [20, 21],
                                 macroNode: 'ram-sort',
                                 readingChunk: runIdx,
-                                processedCount: startIdx + RAM_SIZE,
+                                processedCount: startIdx + lidos,
                                 ramBuffer: buf,
                                 ramStates: makeStates({ [dir]: 'pivot', [i]: 'compare' }),
                                 ramPointers: ptrSame,
@@ -508,7 +528,7 @@ function generateSimulationSteps(data, method) {
                 }
                 sortedFlags[posPivo] = true;
 
-                const ptrFinal = [[], [], [], []];
+                const ptrFinal = emptyPtrs();
                 ptrFinal[posPivo].push(`pos_pivo=${posPivo}`);
 
                 pushStep({
@@ -521,7 +541,7 @@ function generateSimulationSteps(data, method) {
                     codeLines: [24, 25],
                     macroNode: 'ram-sort',
                     readingChunk: runIdx,
-                    processedCount: startIdx + RAM_SIZE,
+                    processedCount: startIdx + lidos,
                     ramBuffer: buf,
                     ramStates: makeStates({ [posPivo]: 'sorted' }),
                     ramPointers: ptrFinal,
@@ -539,16 +559,16 @@ function generateSimulationSteps(data, method) {
                 simQuickSort(posPivo + 1, dir);
             }
 
-            simQuickSort(0, RAM_SIZE - 1);
+            simQuickSort(0, lidos - 1);
 
         } else {
             // ================= SIMULAÇÃO DETALHADA DO HEAPSORT NA RAM =================
-            const lockedFlags = [false, false, false, false];
+            const lockedFlags = Array(mSize).fill(false);
 
             function makeHeapStates(override = {}) {
-                return [0, 1, 2, 3].map(idx => {
+                return Array.from({ length: mSize }, (_, idx) => {
                     if (override[idx]) return override[idx];
-                    return lockedFlags[idx] ? 'sorted' : '';
+                    return (idx < lidos && lockedFlags[idx]) ? 'sorted' : '';
                 });
             }
 
@@ -557,7 +577,7 @@ function generateSimulationSteps(data, method) {
                 const esq = 2 * i + 1;
                 const dir = 2 * i + 2;
 
-                const ptrs = [[], [], [], []];
+                const ptrs = emptyPtrs();
                 ptrs[i].push(`pai(${i})`);
                 if (esq < n) ptrs[esq].push(`esq(${esq})`);
                 if (dir < n) ptrs[dir].push(`dir(${dir})`);
@@ -582,12 +602,13 @@ function generateSimulationSteps(data, method) {
                     codeLines: [14, 15, 16, 17, 18, 19],
                     macroNode: 'ram-sort',
                     readingChunk: runIdx,
-                    processedCount: startIdx + RAM_SIZE,
+                    processedCount: startIdx + lidos,
                     ramBuffer: buf,
                     ramStates: makeHeapStates(statesComp),
                     ramPointers: ptrs,
                     ramArrow: maior !== i ? { from: i, to: maior, type: 'compare', label: `${buf[maior]} > ${buf[i]}` } : null,
                     heapDetails: {
+                        validLen: lidos,
                         heapSize: n,
                         activeParent: i,
                         leftChild: esq < n ? esq : -1,
@@ -608,7 +629,7 @@ function generateSimulationSteps(data, method) {
                     buf[i] = valFilho;
                     buf[maior] = valPai;
 
-                    const ptrSwap = [[], [], [], []];
+                    const ptrSwap = emptyPtrs();
                     ptrSwap[i].push(`pai(${i})`);
                     ptrSwap[maior].push(`trocado(${maior})`);
 
@@ -622,12 +643,13 @@ function generateSimulationSteps(data, method) {
                         codeLines: [20, 21, 22],
                         macroNode: 'ram-sort',
                         readingChunk: runIdx,
-                        processedCount: startIdx + RAM_SIZE,
+                        processedCount: startIdx + lidos,
                         ramBuffer: buf,
                         ramStates: makeHeapStates({ [i]: 'swap', [maior]: 'swap' }),
                         ramPointers: ptrSwap,
                         ramArrow: { from: i, to: maior, type: 'swap', label: `Swap ${valPai} ⇄ ${valFilho}` },
                         heapDetails: {
+                            validLen: lidos,
                             heapSize: n,
                             activeParent: i,
                             leftChild: esq < n ? esq : -1,
@@ -639,67 +661,91 @@ function generateSimulationSteps(data, method) {
                         vars: { n_heap: n, pai_i: i, maior, 'buffer[]': `[${buf.join(', ')}]` }
                     });
 
-                    // Só chama recursivamente se o nó 'maior' tiver filhos dentro do heap
                     if (2 * maior + 1 < n) {
                         simHeapify(n, maior, contextLabel);
                     }
                 }
             }
 
-            // Etapa 1 do HeapSort: Construir Max-Heap (i = n/2 - 1 até 0)
-            for (let i = Math.floor(RAM_SIZE / 2) - 1; i >= 0; i--) {
-                simHeapify(RAM_SIZE, i, 'Construindo Max-Heap');
-            }
-
-            // Etapa 2 do HeapSort: Extrair raiz (buffer[0]) e trocar com buffer[fim]
-            for (let fim = RAM_SIZE - 1; fim > 0; fim--) {
-                swaps++;
-                const maxVal = buf[0];
-                const lastVal = buf[fim];
-                buf[0] = lastVal;
-                buf[fim] = maxVal;
-                lockedFlags[fim] = true;
-
-                const ptrExtract = [[], [], [], []];
-                ptrExtract[0].push('raiz(0)');
-                ptrExtract[fim].push(`fim(${fim})`);
-
+            if (lidos === 1) {
+                lockedFlags[0] = true;
                 pushStep({
                     phaseId,
                     phaseLabel,
-                    title: `Run #${runIdx} (HeapSort): Extrai Raiz Máxima (${maxVal}) ➔ Posição Final [${fim}]`,
-                    description: `No Max-Heap, o maior elemento está sempre na raiz buffer[0] (${maxVal}). Trocamos buffer[0] com buffer[${fim}] (${lastVal}) e travamos o índice ${fim} como ordenado!`,
-                    cCall: `trocar(&buffer[0], &buffer[${fim}]); // Fixa ${maxVal} no índice ${fim}`,
+                    title: `Run #${runIdx} (HeapSort): Bloco unitário (n = 1) já está ordenado`,
+                    description: `Como lidos = 1 (buffer[0] = ${buf[0]}), a árvore possui apenas a raiz e já é um Max-Heap ordenado.`,
+                    cCall: `heapsort(buffer, 1); // Único elemento já ordenado`,
                     activeFunc: 'heapsort()',
-                    codeLines: [33, 34],
+                    codeLines: [29, 33],
                     macroNode: 'ram-sort',
                     readingChunk: runIdx,
-                    processedCount: startIdx + RAM_SIZE,
+                    processedCount: startIdx + lidos,
                     ramBuffer: buf,
-                    ramStates: makeHeapStates({ 0: 'swap', [fim]: 'sorted' }),
-                    ramPointers: ptrExtract,
-                    ramArrow: { from: 0, to: fim, type: 'swap', label: `Raiz ${maxVal} ➔ [${fim}]` },
+                    ramStates: makeHeapStates(),
                     heapDetails: {
-                        heapSize: fim,
-                        activeParent: 0,
-                        leftChild: -1,
-                        rightChild: -1,
-                        largest: fim,
-                        treeArrow: { from: 0, to: fim, type: 'swap', label: `Extrai ${maxVal}` },
-                        subphaseText: `Elemento ${maxVal} fixado em buffer[${fim}]! O tamanho do Heap diminui para ${fim}.`
+                        validLen: 1, heapSize: 1, activeParent: 0, leftChild: -1, rightChild: -1, largest: 0,
+                        treeArrow: null,
+                        subphaseText: `Bloco unitário (${buf[0]}) já está em sua posição final.`
                     },
-                    vars: { fim, raiz_extraida: maxVal, novo_tam_heap: fim }
+                    vars: { lidos: 1, 'buffer[0]': buf[0] }
                 });
-
-                if (fim > 1) {
-                    simHeapify(fim, 0, 'Reajustando Max-Heap');
+            } else {
+                // Etapa 1 do HeapSort: Construir Max-Heap (i = lidos/2 - 1 até 0)
+                for (let i = Math.floor(lidos / 2) - 1; i >= 0; i--) {
+                    simHeapify(lidos, i, 'Construindo Max-Heap');
                 }
+
+                // Etapa 2 do HeapSort: Extrair raiz (buffer[0]) e trocar com buffer[fim]
+                for (let fim = lidos - 1; fim > 0; fim--) {
+                    swaps++;
+                    const maxVal = buf[0];
+                    const lastVal = buf[fim];
+                    buf[0] = lastVal;
+                    buf[fim] = maxVal;
+                    lockedFlags[fim] = true;
+
+                    const ptrExtract = emptyPtrs();
+                    ptrExtract[0].push('raiz(0)');
+                    ptrExtract[fim].push(`fim(${fim})`);
+
+                    pushStep({
+                        phaseId,
+                        phaseLabel,
+                        title: `Run #${runIdx} (HeapSort): Extrai Raiz Máxima (${maxVal}) ➔ Posição Final [${fim}]`,
+                        description: `No Max-Heap, o maior elemento está sempre na raiz buffer[0] (${maxVal}). Trocamos buffer[0] com buffer[${fim}] (${lastVal}) e travamos o índice ${fim} como ordenado!`,
+                        cCall: `trocar(&buffer[0], &buffer[${fim}]); // Fixa ${maxVal} no índice ${fim}`,
+                        activeFunc: 'heapsort()',
+                        codeLines: [33, 34],
+                        macroNode: 'ram-sort',
+                        readingChunk: runIdx,
+                        processedCount: startIdx + lidos,
+                        ramBuffer: buf,
+                        ramStates: makeHeapStates({ 0: 'swap', [fim]: 'sorted' }),
+                        ramPointers: ptrExtract,
+                        ramArrow: { from: 0, to: fim, type: 'swap', label: `Raiz ${maxVal} ➔ [${fim}]` },
+                        heapDetails: {
+                            validLen: lidos,
+                            heapSize: fim,
+                            activeParent: 0,
+                            leftChild: -1,
+                            rightChild: -1,
+                            largest: fim,
+                            treeArrow: { from: 0, to: fim, type: 'swap', label: `Extrai ${maxVal}` },
+                            subphaseText: `Elemento ${maxVal} fixado em buffer[${fim}]! O tamanho do Heap diminui para ${fim}.`
+                        },
+                        vars: { fim, raiz_extraida: maxVal, novo_tam_heap: fim }
+                    });
+
+                    if (fim > 1) {
+                        simHeapify(fim, 0, 'Reajustando Max-Heap');
+                    }
+                }
+                lockedFlags[0] = true;
             }
-            lockedFlags[0] = true;
         }
 
         // 3. Escrita do Bloco Ordenado na Run Temporária no Disco (fwrite)
-        writes += RAM_SIZE;
+        writes += lidos;
         runsDisk[runIdx].values = [...buf];
         runsDisk[runIdx].headIdx = -1;
 
@@ -707,8 +753,8 @@ function generateSimulationSteps(data, method) {
             phaseId,
             phaseLabel,
             title: `Run #${runIdx} Concluída: Gravando Bloco Ordenado em "run_${runIdx}.bin" (fwrite)`,
-            description: `O buffer na RAM está 100% ordenado: [${buf.join(', ')}]. Agora descarregamos esses M = 4 registros para o Disco Secundário criando o arquivo temporário "run_${runIdx}.bin" com fwrite().`,
-            cCall: `fwrite(buffer, sizeof(int), 4, f_run); // Grava run_${runIdx}.bin = [${buf.join(', ')}]`,
+            description: `Os ${lidos} registros na RAM estão 100% ordenados: [${buf.join(', ')}]. Agora descarregamos para o Disco Secundário criando o arquivo temporário "run_${runIdx}.bin" com fwrite().`,
+            cCall: `fwrite(buffer, sizeof(int), ${lidos}, f_run); // Grava run_${runIdx}.bin = [${buf.join(', ')}]`,
             note: `A Memória RAM agora fica livre para receber o próximo bloco do arquivo de entrada!`,
             activeFunc: 'gerarRuns()',
             codeLines: [49 + lineOffset, 50 + lineOffset, 52 + lineOffset, 53 + lineOffset, 57 + lineOffset],
@@ -717,24 +763,24 @@ function generateSimulationSteps(data, method) {
             transferBottom: {
                 active: true,
                 direction: 'down',
-                text: `fwrite(buffer, sizeof(int), 4, run_${runIdx}) ➔ [${buf.join(', ')}]`
+                text: `fwrite(buffer, sizeof(int), ${lidos}, run_${runIdx}) ➔ [${buf.join(', ')}]`
             },
             readingChunk: -1,
-            processedCount: startIdx + RAM_SIZE,
+            processedCount: startIdx + lidos,
             ramBuffer: buf,
-            ramStates: ['sorted', 'sorted', 'sorted', 'sorted'],
+            ramStates: Array.from({ length: mSize }, (_, idx) => idx < lidos ? 'sorted' : ''),
             activeRunIndex: runIdx,
             qsDetails: !isHeap ? {
-                esq: 0, dir: 3, pivo: null, i: null, j: null,
+                esq: 0, dir: lidos - 1, pivo: null, i: null, j: null,
                 lessVals: buf, greaterVals: [],
                 ruleText: `Run #${runIdx} ordenada na RAM e salva no disco em run_${runIdx}.bin!`
             } : null,
             heapDetails: isHeap ? {
-                heapSize: 0, activeParent: -1, leftChild: -1, rightChild: -1, largest: -1,
+                validLen: lidos, heapSize: 0, activeParent: -1, leftChild: -1, rightChild: -1, largest: -1,
                 treeArrow: null,
                 subphaseText: `Run #${runIdx} totalmente ordenada por HeapSort e salva em run_${runIdx}.bin!`
             } : null,
-            vars: { num_runs: runIdx + 1, arquivo_gerado: `"run_${runIdx}.bin"`, 'run_dados': `[${buf.join(', ')}]` }
+            vars: { num_runs: runIdx + 1, lidos, arquivo_gerado: `"run_${runIdx}.bin"`, 'run_dados': `[${buf.join(', ')}]` }
         });
     }
 
@@ -742,28 +788,40 @@ function generateSimulationSteps(data, method) {
     // FASE 2: INTERCALAÇÃO BALANCEADA DE K-CAMINHOS (K-WAY MERGE)
     // ============================================================================
     const mergePhaseId = 'merge';
-    const mergePhaseLabel = 'FASE 2: Intercalação (K-Way Merge)';
+    const mergePhaseLabel = `FASE 2: Intercalação (${numRuns}-Way Merge)`;
 
-    // Inicializa ponteiros de leitura no início de cada Run (índice 0)
-    for (let k = 0; k < 3; k++) {
+    for (let k = 0; k < numRuns; k++) {
         runsDisk[k].headIdx = 0;
     }
-    reads += 3;
+    reads += numRuns;
 
-    const heads = [
-        runsDisk[0].values[0],
-        runsDisk[1].values[0],
-        runsDisk[2].values[0]
-    ];
-    const active = [true, true, true];
+    const heads = runsDisk.map(r => r.values[0]);
+    const active = runsDisk.map(r => r.values.length > 0);
+
+    function buildMergeVars(baseObj) {
+        const v = { ...baseObj };
+        if (numRuns <= 6) {
+            for (let k = 0; k < numRuns; k++) {
+                v[`cabeca[${k}]`] = heads[k] !== null && heads[k] !== undefined ? heads[k] : 'EOF';
+            }
+        } else {
+            v.runs_ativas = `${active.filter(Boolean).length} / ${numRuns}`;
+            v['cabeca[0..K-1]'] = `[${heads.map(h => (h !== null ? h : 'EOF')).join(', ')}]`;
+        }
+        return v;
+    }
+
+    const runsNamesDesc = numRuns <= 3
+        ? Array.from({ length: numRuns }, (_, k) => `"run_${k}.bin"`).join(', ')
+        : `"run_0.bin" .. "run_${numRuns - 1}.bin" (${numRuns} Runs)`;
 
     pushStep({
         phaseId: mergePhaseId,
         phaseLabel: mergePhaseLabel,
-        title: `Início da Fase 2 (K-Way Merge): Lendo o 1º elemento de cada Run para a RAM`,
-        description: `Abrimos simultaneamente "run_0.bin", "run_1.bin" e "run_2.bin". Como cada Run já está ordenada internamente, precisamos carregar apenas o 1º elemento (o menor) de cada Run para o vetor "cabeca[0..2]" na RAM!`,
-        cCall: `for (k = 0; k < num_runs; k++) fread(&cabeca[k], sizeof(int), 1, runs[k]);`,
-        note: `Gasto de RAM na intercalação: apenas K = 3 inteiros na entrada + 1 inteiro de saída (cabe facilmente em M = 4!).`,
+        title: `Início da Fase 2 (${numRuns}-Way Merge): Lendo o 1º elemento de cada Run para a RAM`,
+        description: `Abrimos simultaneamente ${runsNamesDesc}. Como cada Run já está ordenada internamente, carregamos apenas o 1º elemento (o menor) de cada Run para o vetor "cabeca[0..${numRuns - 1}]" na RAM!`,
+        cCall: `for (k = 0; k < ${numRuns}; k++) fread(&cabeca[k], sizeof(int), 1, runs[k]);`,
+        note: `Na intercalação mantemos apenas K = ${numRuns} ${numRuns === 1 ? 'inteiro' : 'inteiros'} de entrada na RAM por vez.`,
         activeFunc: 'intercalarRuns()',
         codeLines: [78 + lineOffset, 80 + lineOffset, 81 + lineOffset, 82 + lineOffset],
         macroNode: 'ram-merge',
@@ -771,9 +829,9 @@ function generateSimulationSteps(data, method) {
         transferBottom: {
             active: true,
             direction: 'up',
-            text: `fread() inicial das 3 Runs ➔ cabeca[0..2] = [${heads.join(', ')}]`
+            text: `fread() inicial das ${numRuns} Runs ➔ cabeca[0..${numRuns - 1}] = [${heads.join(', ')}]`
         },
-        processedCount: TOTAL_ELEMENTS,
+        processedCount: totalElements,
         ramMode: 'merge',
         mergeState: {
             heads: [...heads],
@@ -783,35 +841,33 @@ function generateSimulationSteps(data, method) {
             stepType: 'load',
             statusText: 'Primeiros elementos de cada Run carregados na RAM. Pronto para comparar!'
         },
-        vars: { 'cabeca[0]': heads[0], 'cabeca[1]': heads[1], 'cabeca[2]': heads[2], gravados_saida: 0 }
+        vars: buildMergeVars({ num_runs: numRuns, gravados_saida: 0 })
     });
 
-    // Loop de Intercalação dos 12 elementos
-    for (let outStep = 0; outStep < TOTAL_ELEMENTS; outStep++) {
+    // Loop de Intercalação de todos os N elementos
+    for (let outStep = 0; outStep < totalElements; outStep++) {
         let menorVal = Infinity;
         let winnerRun = -1;
 
-        for (let k = 0; k < 3; k++) {
+        for (let k = 0; k < numRuns; k++) {
             if (active[k]) {
                 comps++;
-                if (heads[k] < menorVal) {
+                if (winnerRun === -1 || heads[k] < menorVal) {
                     menorVal = heads[k];
                     winnerRun = k;
                 }
             }
         }
 
-        // Passo A: Seleciona o menor na RAM, escreve em saida.bin e avança o ponteiro da Run vencedora
         outputDisk.push(menorVal);
         writes++;
 
         const prevHeads = [...heads];
         const prevActive = [...active];
 
-        // Avança ponteiro na Run vencedora
         runsDisk[winnerRun].headIdx++;
         let nextReadMsg = '';
-        if (runsDisk[winnerRun].headIdx < RAM_SIZE) {
+        if (runsDisk[winnerRun].headIdx < runsDisk[winnerRun].values.length) {
             reads++;
             heads[winnerRun] = runsDisk[winnerRun].values[runsDisk[winnerRun].headIdx];
             nextReadMsg = `Em seguida, lemos o próximo valor de run_${winnerRun}.bin (${heads[winnerRun]}) para a RAM.`;
@@ -824,10 +880,10 @@ function generateSimulationSteps(data, method) {
         pushStep({
             phaseId: mergePhaseId,
             phaseLabel: mergePhaseLabel,
-            title: `Intercalação (${outStep + 1}/${TOTAL_ELEMENTS}): Menor na RAM é ${menorVal} (vindo de run_${winnerRun}.bin)`,
+            title: `Intercalação (${outStep + 1}/${totalElements}): Menor na RAM é ${menorVal} (vindo de run_${winnerRun}.bin)`,
             description: `Comparamos os valores ativos na RAM (${prevHeads.map((v, idx) => prevActive[idx] ? `run_${idx}: ${v}` : `run_${idx}: EOF`).join(' | ')}). O menor é ${menorVal} (da Run #${winnerRun}). Gravamos ${menorVal} em "saida.bin" com fwrite()! ${nextReadMsg}`,
             cCall: `fwrite(&menor_val, sizeof(int), 1, saida); // Gravou ${menorVal} de run_${winnerRun}.bin`,
-            note: `Elementos já ordenados em saida.bin: ${outputDisk.length} de ${TOTAL_ELEMENTS}.`,
+            note: `Elementos já ordenados em saida.bin: ${outputDisk.length} de ${totalElements}.`,
             activeFunc: 'intercalarRuns()',
             codeLines: [93 + lineOffset, 94 + lineOffset, 95 + lineOffset, 99 + lineOffset, 100 + lineOffset, 101 + lineOffset],
             macroNode: 'output',
@@ -837,7 +893,7 @@ function generateSimulationSteps(data, method) {
                 direction: 'down',
                 text: `fwrite(&menor_val) ➔ Grava ${menorVal} em saida.bin | Atualiza run_${winnerRun}.bin`
             },
-            processedCount: TOTAL_ELEMENTS,
+            processedCount: totalElements,
             ramMode: 'merge',
             activeRunIndex: winnerRun,
             justWrittenIdx: outputDisk.length - 1,
@@ -849,14 +905,11 @@ function generateSimulationSteps(data, method) {
                 stepType: 'write',
                 statusText: `Menor selecionado: ${menorVal} (Run #${winnerRun}) ➔ Gravado na posição [${outputDisk.length - 1}] de saida.bin`
             },
-            vars: {
+            vars: buildMergeVars({
                 menor_val: menorVal,
                 run_vencedora: winnerRun,
-                'cabeca[0]': heads[0] !== null ? heads[0] : 'EOF',
-                'cabeca[1]': heads[1] !== null ? heads[1] : 'EOF',
-                'cabeca[2]': heads[2] !== null ? heads[2] : 'EOF',
                 gravados_saida: outputDisk.length
-            }
+            })
         });
     }
 
@@ -865,17 +918,17 @@ function generateSimulationSteps(data, method) {
         phaseId: 'done',
         phaseLabel: 'CONCLUÍDO: Arquivo Ordenado no Disco',
         title: `Ordenação Externa Finalizada com Sucesso! (${isHeap ? 'HeapSort' : 'QuickSort'} + K-Way Merge)`,
-        description: `Todas as Runs chegaram ao fim (EOF) e foram fechadas/removidas. No main(), lemos "saida.bin" do Disco Secundário com todos os ${TOTAL_ELEMENTS} registros em ordem crescente perfeita: [${outputDisk.join(', ')}], respeitando o limite estrito de M = 4 registros na RAM!`,
+        description: `Todas as ${numRuns} Runs chegaram ao fim (EOF) e foram fechadas/removidas. No main(), lemos "saida.bin" do Disco Secundário com todos os ${totalElements} registros em ordem crescente perfeita: [${outputDisk.join(', ')}], respeitando o limite de M = ${mSize} registros no buffer da RAM!`,
         cCall: `while (fread(&val, sizeof(int), 1, f_out) == 1) printf("%d ", val); // [${outputDisk.join(', ')}]`,
         note: `Resumo Final: ${reads} leituras de disco, ${writes} escritas em disco, ${comps} comparações e ${swaps} trocas na RAM.`,
         activeFunc: 'main()',
         codeLines: [134 + lineOffset, 136 + lineOffset, 138 + lineOffset, 139 + lineOffset],
         macroNode: 'output',
-        processedCount: TOTAL_ELEMENTS,
+        processedCount: totalElements,
         ramMode: 'merge',
         mergeState: {
-            heads: [null, null, null],
-            active: [false, false, false],
+            heads: Array(numRuns).fill(null),
+            active: Array(numRuns).fill(false),
             winnerRun: -1,
             winnerVal: 'FIM',
             stepType: 'done',
@@ -884,7 +937,8 @@ function generateSimulationSteps(data, method) {
         vars: {
             status: '"CONCLUIDO"',
             metodo_RAM: isHeap ? '"HeapSort"' : '"QuickSort"',
-            total_ordenados: TOTAL_ELEMENTS,
+            M_buffer: mSize,
+            total_ordenados: totalElements,
             leituras_disco: reads,
             escritas_disco: writes
         }
@@ -896,8 +950,73 @@ function generateSimulationSteps(data, method) {
 /* ============================================================================
  * RENDERIZAÇÃO DOS COMPONENTES VISUAIS (BLOCOS, SETAS SVG, ÁRVORE HEAP, CÓDIGO)
  * ============================================================================ */
+function updateDimensionLabels() {
+    const totalElements = inputArray.length;
+    const numRuns = Math.ceil(totalElements / ramSize);
+
+    const legendRam = document.getElementById('legend-ram-label');
+    if (legendRam) legendRam.textContent = `Memória RAM (M=${ramSize})`;
+
+    const macroInputSub = document.getElementById('macro-input-sub');
+    if (macroInputSub) macroInputSub.innerHTML = `<code>entrada.bin</code> (N=${totalElements})`;
+
+    const macroReadLabel = document.getElementById('macro-read-label');
+    if (macroReadLabel) macroReadLabel.innerHTML = `<code>fread()</code><br>Bloco M=${ramSize}`;
+
+    const macroRunsSub = document.getElementById('macro-runs-sub');
+    if (macroRunsSub) {
+        macroRunsSub.innerHTML = numRuns === 1
+            ? `<code>run_0.bin</code>`
+            : `<code>run_0..run_${numRuns - 1}.bin</code>`;
+    }
+
+    const ramHeading = document.getElementById('ram-stage-heading');
+    if (ramHeading) ramHeading.textContent = `Buffer Interno (Capacidade Máxima: M = ${ramSize} registros)`;
+
+    const ramBufDecl = document.getElementById('ram-buffer-decl');
+    if (ramBufDecl) ramBufDecl.textContent = `int buffer[${ramSize}]`;
+
+    const mergeCabecaDecl = document.getElementById('merge-cabeca-decl');
+    if (mergeCabecaDecl) mergeCabecaDecl.textContent = `int cabeca[${numRuns}]`;
+
+    const runsHeading = document.getElementById('runs-stage-heading');
+    if (runsHeading) {
+        if (numRuns <= 4) {
+            const tags = Array.from({ length: numRuns }, (_, k) => `<code>run_${k}.bin</code>`).join(', ');
+            runsHeading.innerHTML = `Partições Ordenadas (Runs): ${tags}`;
+        } else {
+            runsHeading.innerHTML = `Partições Ordenadas (${numRuns} Runs): <code>run_0.bin</code> ... <code>run_${numRuns - 1}.bin</code>`;
+        }
+    }
+
+    // Atualiza setas convergentes do SVG na visualização de Intercalação
+    const mergeSvg = document.getElementById('merge-flow-svg');
+    if (mergeSvg) {
+        const arrowCount = Math.min(numRuns, 7);
+        const paths = [];
+        for (let idx = 0; idx < arrowCount; idx++) {
+            const yStart = arrowCount === 1
+                ? 90
+                : Math.round(22 + idx * (136 / (arrowCount - 1)));
+            if (Math.abs(yStart - 90) <= 2) {
+                paths.push(`<path d="M 5 90 L 82 90" stroke="#38bdf8" stroke-width="2.2" fill="none" stroke-dasharray="4 3" marker-end="url(#m-arrow)"/>`);
+            } else {
+                paths.push(`<path d="M 5 ${yStart} C 45 ${yStart}, 45 90, 82 90" stroke="#38bdf8" stroke-width="2.2" fill="none" stroke-dasharray="4 3" marker-end="url(#m-arrow)"/>`);
+            }
+        }
+        mergeSvg.innerHTML = `
+            <defs>
+                <marker id="m-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+                    <path d="M 0 1 L 10 5 L 0 9 z" fill="#38bdf8"/>
+                </marker>
+            </defs>
+            ${paths.join('')}
+        `;
+    }
+}
+
 function renderCodePanel() {
-    const codeLines = getCodeLinesForMethod(currentMethod, inputArray);
+    const codeLines = getCodeLinesForMethod(currentMethod, inputArray, ramSize);
     const viewer = document.getElementById('code-viewer');
     const filenameLabel = document.getElementById('code-filename-label');
     if (filenameLabel) {
@@ -935,14 +1054,13 @@ function highlightCSyntax(line) {
 }
 
 function renderPhasePills() {
-    const phases = [
-        { id: 'init', label: '0. Início' },
-        { id: 'run0', label: '1. Run #0' },
-        { id: 'run1', label: '2. Run #1' },
-        { id: 'run2', label: '3. Run #2' },
-        { id: 'merge', label: '4. Intercalação (Merge)' },
-        { id: 'done', label: '5. Concluído' }
-    ];
+    const numRuns = Math.ceil(inputArray.length / ramSize);
+    const phases = [{ id: 'init', label: '0. Início' }];
+    for (let r = 0; r < numRuns; r++) {
+        phases.push({ id: `run${r}`, label: `${r + 1}. Run #${r}` });
+    }
+    phases.push({ id: 'merge', label: `${numRuns + 1}. Intercalação (Merge)` });
+    phases.push({ id: 'done', label: `${numRuns + 2}. Concluído` });
 
     const container = document.getElementById('phase-pills');
     const currentPhaseId = steps[currentStepIndex]?.phaseId || 'init';
@@ -961,6 +1079,8 @@ function renderPhasePills() {
 function renderCurrentStep() {
     const step = steps[currentStepIndex];
     if (!step) return;
+
+    updateDimensionLabels();
 
     // 1. Atualiza Barra de Progresso e Botões
     document.getElementById('step-counter-badge').textContent = `PASSO ${currentStepIndex + 1} / ${steps.length}`;
@@ -1023,15 +1143,27 @@ function renderCurrentStep() {
 }
 
 function renderInputDisk(step) {
+    const totalElements = inputArray.length;
+    const numRuns = Math.ceil(totalElements / ramSize);
+    const metaEl = document.getElementById('input-disk-meta');
+    if (metaEl) {
+        const exactMultiple = (totalElements % ramSize === 0);
+        metaEl.textContent = exactMultiple
+            ? `${totalElements} registros (${numRuns} ${numRuns === 1 ? 'bloco' : 'blocos'} de M=${ramSize})`
+            : `${totalElements} registros (${numRuns} blocos de até M=${ramSize})`;
+    }
+
     const container = document.getElementById('input-file-blocks');
     const chunksHtml = [];
 
-    for (let c = 0; c < 3; c++) {
+    for (let c = 0; c < numRuns; c++) {
         const isReadingNow = (step.inputDisk.readingChunk === c);
-        const start = c * RAM_SIZE;
+        const start = c * ramSize;
+        const end = Math.min(start + ramSize, totalElements);
+        const chunkLen = end - start;
         let cellsHtml = '';
 
-        for (let idx = start; idx < start + RAM_SIZE; idx++) {
+        for (let idx = start; idx < end; idx++) {
             const val = inputArray[idx];
             const isProcessed = idx < step.inputDisk.processedCount && !isReadingNow;
             const cellClass = isReadingNow
@@ -1046,13 +1178,14 @@ function renderInputDisk(step) {
             `;
         }
 
+        const cols = Math.min(chunkLen, 6);
         chunksHtml.push(`
             <div class="disk-chunk-group ${isReadingNow ? 'reading-now' : ''}">
                 <div class="chunk-label">
-                    <span>Bloco #${c} (M=4)</span>
+                    <span>Bloco #${c} (${chunkLen === ramSize ? `M=${ramSize}` : `lidos=${chunkLen}`})</span>
                     <span>${isReadingNow ? '⚡ Lendo fread()' : (start < step.inputDisk.processedCount ? '✓ Lido' : 'No Disco')}</span>
                 </div>
-                <div class="chunk-cells">${cellsHtml}</div>
+                <div class="chunk-cells" style="grid-template-columns: repeat(${cols}, minmax(34px, 1fr));">${cellsHtml}</div>
             </div>
         `);
     }
@@ -1068,7 +1201,7 @@ function renderRamStage(step) {
     if (step.ramMode === 'merge') {
         sortView.classList.add('hidden');
         mergeView.classList.remove('hidden');
-        statusBadge.textContent = 'Modo Intercalação K-Way (1 buffer por Run)';
+        statusBadge.textContent = `Modo Intercalação K-Way (1 buffer por Run)`;
         renderRamMergeView(step);
         return;
     }
@@ -1076,27 +1209,36 @@ function renderRamStage(step) {
     sortView.classList.remove('hidden');
     mergeView.classList.add('hidden');
     statusBadge.textContent = currentMethod === 'heapsort'
-        ? 'Ordenação Interna: HeapSort (In-Place)'
-        : 'Ordenação Interna: QuickSort (Partição)';
+        ? `Ordenação Interna: HeapSort (M = ${ramSize})`
+        : `Ordenação Interna: QuickSort (M = ${ramSize})`;
 
-    // Renderiza as 4 células do buffer[0..3] na RAM
+    // Renderiza as M células do buffer[0..M-1] na RAM
     const cellsContainer = document.getElementById('ram-cells-container');
-    const addrs = ['0x100', '0x104', '0x108', '0x10C'];
+    const ptrContainer = document.getElementById('ram-pointers-container');
+
+    cellsContainer.style.gridTemplateColumns = `repeat(${ramSize}, minmax(0, 1fr))`;
+    ptrContainer.style.gridTemplateColumns = `repeat(${ramSize}, minmax(0, 1fr))`;
+
+    cellsContainer.classList.toggle('ram-compact', ramSize >= 6 && ramSize < 10);
+    cellsContainer.classList.toggle('ram-ultra-compact', ramSize >= 10);
+    ptrContainer.classList.toggle('ram-compact', ramSize >= 6);
+
+    const shortIdxLabel = ramSize >= 7;
 
     cellsContainer.innerHTML = step.ramBuffer.map((val, idx) => {
         const isEmpty = (val === null || val === undefined);
         const st = step.ramStates[idx] ? `state-${step.ramStates[idx]}` : '';
+        const addr = '0x' + (0x100 + idx * 4).toString(16).toUpperCase();
         return `
             <div class="ram-cell ${isEmpty ? 'empty-cell' : st}">
-                <span class="ram-addr">${addrs[idx]}</span>
+                <span class="ram-addr">${addr}</span>
                 <span class="ram-val">${isEmpty ? '—' : val}</span>
-                <span class="ram-idx">buffer[${idx}]</span>
+                <span class="ram-idx">${shortIdxLabel ? `[${idx}]` : `buffer[${idx}]`}</span>
             </div>
         `;
     }).join('');
 
-    // Renderiza Ponteiros abaixo de buffer[0..3]
-    const ptrContainer = document.getElementById('ram-pointers-container');
+    // Renderiza Ponteiros abaixo de buffer[0..M-1]
     ptrContainer.innerHTML = step.ramPointers.map(tags => {
         if (!tags || tags.length === 0) return `<div class="pointer-slot"></div>`;
         const badges = tags.map(t => {
@@ -1109,7 +1251,7 @@ function renderRamStage(step) {
         return `<div class="pointer-slot">${badges}</div>`;
     }).join('');
 
-    // Renderiza Seta Curva SVG de Comparação ou Troca acima de buffer[0..3]
+    // Renderiza Seta Curva SVG de Comparação ou Troca acima de buffer[0..M-1]
     renderRamVectorArrow(step.ramArrow);
 
     // Renderiza Painel Direito da RAM: Partição QuickSort OU Árvore Binária do HeapSort
@@ -1160,15 +1302,18 @@ function renderRamStage(step) {
 
 function renderRamVectorArrow(arrow) {
     const svg = document.getElementById('ram-arrows-svg');
-    if (!arrow || arrow.from === arrow.to) {
+    if (!arrow || arrow.from === arrow.to || arrow.from < 0 || arrow.to < 0) {
         svg.innerHTML = '';
         return;
     }
 
-    const centers = [57, 172, 288, 403];
-    const x1 = centers[arrow.from];
-    const x2 = centers[arrow.to];
+    const colW = 460 / ramSize;
+    const x1 = (arrow.from + 0.5) * colW;
+    const x2 = (arrow.to + 0.5) * colW;
     const midX = (x1 + x2) / 2;
+    const boxW = 116;
+    const clampedBoxX = Math.max(2, Math.min(458 - boxW, midX - boxW / 2));
+    const labelCenterX = clampedBoxX + boxW / 2;
     const color = arrow.type === 'swap' ? '#fb7185' : '#facc15';
 
     svg.innerHTML = `
@@ -1187,34 +1332,50 @@ function renderRamVectorArrow(arrow) {
               ${arrow.type === 'compare' ? 'stroke-dasharray="5 3"' : ''}
               ${arrow.type === 'swap' ? 'marker-start="url(#vec-arrow-start)"' : ''}
               marker-end="url(#vec-arrow-end)" />
-        <rect x="${midX - 56}" y="2" width="112" height="20" rx="10" fill="#090d16" stroke="${color}" stroke-width="1.2"/>
-        <text x="${midX}" y="15" text-anchor="middle" fill="${color}" font-size="11" font-weight="bold" font-family="monospace">
+        <rect x="${clampedBoxX}" y="2" width="${boxW}" height="20" rx="10" fill="#090d16" stroke="${color}" stroke-width="1.2"/>
+        <text x="${labelCenterX}" y="15" text-anchor="middle" fill="${color}" font-size="11" font-weight="bold" font-family="monospace">
             ${arrow.label}
         </text>
     `;
 }
 
 function renderHeapTreeSVG(container, buffer, states, hd) {
-    if (!buffer || buffer[0] === null) {
+    if (!buffer || buffer[0] === null || buffer[0] === undefined) {
         container.innerHTML = `<div class="qs-rule-card">Aguardando leitura do bloco para montar a árvore Max-Heap.</div>`;
         return;
     }
 
-    // Coordenadas fixas para os 4 nós da árvore binária (índices 0, 1, 2, 3)
-    const nodes = [
-        { idx: 0, x: 190, y: 34, label: 'Raiz [0]' },
-        { idx: 1, x: 105, y: 98, label: 'Esq [1]' },
-        { idx: 2, x: 275, y: 98, label: 'Dir [2]' },
-        { idx: 3, x: 52,  y: 160, label: 'Esq [3]' }
-    ];
+    const validCount = (hd && hd.validLen)
+        ? hd.validLen
+        : buffer.filter(v => v !== null && v !== undefined).length;
 
-    const edges = [
-        { from: 0, to: 1, label: '2i+1' },
-        { from: 0, to: 2, label: '2i+2' },
-        { from: 1, to: 3, label: '2i+1' }
-    ];
+    const levels = Math.floor(Math.log2(Math.max(1, validCount))) + 1;
+    const svgW = 380;
+    const svgH = Math.max(185, levels * 52 + 16);
+    const nodeRadius = validCount > 7 ? (validCount > 12 ? 12 : 14) : 19;
+    const fontSize = validCount > 7 ? (validCount > 12 ? 10 : 11) : 13;
 
-    const heapSize = hd ? hd.heapSize : 4;
+    const nodes = [];
+    for (let idx = 0; idx < validCount; idx++) {
+        const depth = Math.floor(Math.log2(idx + 1));
+        const posInLevel = idx - ((1 << depth) - 1);
+        const nodesInFullLevel = 1 << depth;
+        const x = ((posInLevel + 0.5) / nodesInFullLevel) * (svgW - 24) + 12;
+        const y = levels === 1
+            ? svgH / 2
+            : 26 + depth * ((svgH - 52) / (levels - 1));
+        nodes.push({ idx, x, y });
+    }
+
+    const edges = [];
+    for (let idx = 0; idx < validCount; idx++) {
+        const left = 2 * idx + 1;
+        const right = 2 * idx + 2;
+        if (left < validCount) edges.push({ from: idx, to: left });
+        if (right < validCount) edges.push({ from: idx, to: right });
+    }
+
+    const heapSize = hd ? hd.heapSize : validCount;
 
     const edgesSvg = edges.map(e => {
         const n1 = nodes[e.from];
@@ -1223,20 +1384,20 @@ function renderHeapTreeSVG(container, buffer, states, hd) {
         const strokeColor = inHeap ? '#475569' : '#1e293b';
         return `
             <line x1="${n1.x}" y1="${n1.y}" x2="${n2.x}" y2="${n2.y}"
-                  stroke="${strokeColor}" stroke-width="2.2"
+                  stroke="${strokeColor}" stroke-width="2.1"
                   ${!inHeap ? 'stroke-dasharray="4 4"' : ''} />
         `;
     }).join('');
 
-    // Seta de ação na árvore (Comparação ou Troca entre pai e filho / raiz e fim)
     let actionArrowSvg = '';
     if (hd && hd.treeArrow) {
         const nFrom = nodes[hd.treeArrow.from];
         const nTo = nodes[hd.treeArrow.to];
         if (nFrom && nTo) {
             const c = hd.treeArrow.type === 'swap' ? '#fb7185' : '#facc15';
-            const midX = (nFrom.x + nTo.x) / 2 + 26;
-            const midY = (nFrom.y + nTo.y) / 2 - 12;
+            const rawMidX = (nFrom.x + nTo.x) / 2 + 22;
+            const midX = Math.max(46, Math.min(svgW - 46, rawMidX));
+            const midY = Math.max(16, (nFrom.y + nTo.y) / 2 - 10);
             actionArrowSvg = `
                 <defs>
                     <marker id="tree-arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
@@ -1244,8 +1405,8 @@ function renderHeapTreeSVG(container, buffer, states, hd) {
                     </marker>
                 </defs>
                 <path d="M ${nFrom.x} ${nFrom.y} Q ${midX} ${midY} ${nTo.x} ${nTo.y}"
-                      fill="none" stroke="${c}" stroke-width="3" marker-end="url(#tree-arr)"/>
-                <rect x="${midX - 42}" y="${midY - 12}" width="84" height="18" rx="6" fill="#090d16" stroke="${c}"/>
+                      fill="none" stroke="${c}" stroke-width="2.8" marker-end="url(#tree-arr)"/>
+                <rect x="${midX - 44}" y="${midY - 12}" width="88" height="18" rx="6" fill="#090d16" stroke="${c}"/>
                 <text x="${midX}" y="${midY}" text-anchor="middle" fill="${c}" font-size="10" font-weight="bold">
                     ${hd.treeArrow.label}
                 </text>
@@ -1253,6 +1414,7 @@ function renderHeapTreeSVG(container, buffer, states, hd) {
         }
     }
 
+    const showSideIdx = validCount <= 10;
     const nodesSvg = nodes.map(n => {
         const val = buffer[n.idx];
         const st = states[n.idx];
@@ -1264,26 +1426,28 @@ function renderHeapTreeSVG(container, buffer, states, hd) {
         else if (st === 'swap') { fill = '#881337'; stroke = '#fb7185'; }
         else if (st === 'sorted') { fill = '#064e3b'; stroke = '#34d399'; }
 
+        const idxTag = showSideIdx
+            ? `<text x="${n.x + nodeRadius + 4}" y="${n.y + 4}" fill="#94a3b8" font-size="9.5" font-family="monospace">[${n.idx}]</text>`
+            : `<text x="${n.x}" y="${n.y + nodeRadius + 10}" text-anchor="middle" fill="#94a3b8" font-size="8.5" font-family="monospace">[${n.idx}]</text>`;
+
         return `
             <g>
-                <circle cx="${n.x}" cy="${n.y}" r="20" fill="${fill}" stroke="${stroke}" stroke-width="2.5"/>
-                <text x="${n.x}" y="${n.y + 5}" text-anchor="middle" fill="#ffffff" font-size="14" font-weight="bold">
+                <circle cx="${n.x}" cy="${n.y}" r="${nodeRadius}" fill="${fill}" stroke="${stroke}" stroke-width="2.3"/>
+                <text x="${n.x}" y="${n.y + 4}" text-anchor="middle" fill="#ffffff" font-size="${fontSize}" font-weight="bold">
                     ${val}
                 </text>
-                <text x="${n.x + 26}" y="${n.y + 4}" fill="#94a3b8" font-size="10" font-family="monospace">
-                    [${n.idx}]
-                </text>
+                ${idxTag}
             </g>
         `;
     }).join('');
 
     container.innerHTML = `
-        <svg width="100%" height="182" viewBox="0 0 360 185">
+        <svg width="100%" height="${svgH}" viewBox="0 0 ${svgW} ${svgH}">
             ${edgesSvg}
             ${actionArrowSvg}
             ${nodesSvg}
         </svg>
-        <div class="qs-rule-card" style="width:100%; margin-top:2px;">
+        <div class="qs-rule-card" style="width:100%; margin-top:4px;">
             <strong>Max-Heap:</strong> ${hd ? hd.subphaseText : ''}
         </div>
     `;
@@ -1294,13 +1458,13 @@ function renderRamMergeView(step) {
     if (!ms) return;
 
     const inputsContainer = document.getElementById('merge-ram-inputs');
-    inputsContainer.innerHTML = [0, 1, 2].map(k => {
+    inputsContainer.innerHTML = ms.heads.map((_, k) => {
         const isAct = ms.active[k];
         const isWin = (ms.winnerRun === k);
-        const val = isAct && ms.heads[k] !== null ? ms.heads[k] : 'EOF (Fim)';
+        const val = isAct && ms.heads[k] !== null && ms.heads[k] !== undefined ? ms.heads[k] : 'EOF (Fim)';
         return `
             <div class="merge-input-slot ${isWin ? 'winner-slot' : ''} ${!isAct ? 'eof-slot' : ''}">
-                <span><code>cabeca[${k}]</code> (de <code>run_${k}.bin</code>)</span>
+                <span><code>cabeca[${k}]</code> (<code>run_${k}.bin</code>)</span>
                 <strong>${val} ${isWin ? '🏆 Menor!' : ''}</strong>
             </div>
         `;
@@ -1332,11 +1496,16 @@ function renderRamMergeView(step) {
 }
 
 function renderRunsAndOutputDisk(step) {
-    // Renderiza as 3 Runs Temporárias
+    const totalElements = inputArray.length;
+
+    // Renderiza as K Runs Temporárias
     const runsContainer = document.getElementById('runs-container');
     runsContainer.innerHTML = step.runsDisk.map((run, k) => {
         const isCurrentRun = (step.activeRunIndex === k);
-        const cellsHtml = [0, 1, 2, 3].map(idx => {
+        const expectedLen = Math.max(1, Math.min(ramSize, totalElements - k * ramSize));
+        const cols = Math.min(expectedLen, 8);
+
+        const cellsHtml = Array.from({ length: expectedLen }, (_, idx) => {
             const val = run.values[idx];
             if (val === undefined) {
                 return `<div class="run-cell empty-run-cell">—</div>`;
@@ -1352,17 +1521,17 @@ function renderRunsAndOutputDisk(step) {
         return `
             <div class="run-row ${isCurrentRun ? 'active-run-row' : ''}">
                 <span class="run-title-badge">🗂️ run_${k}.bin</span>
-                <div class="run-cells">${cellsHtml}</div>
+                <div class="run-cells" style="grid-template-columns: repeat(${cols}, minmax(30px, 1fr));">${cellsHtml}</div>
             </div>
         `;
     }).join('');
 
     // Renderiza o Arquivo Final Ordenado (saida.bin)
     const outContainer = document.getElementById('output-file-blocks');
-    document.getElementById('output-progress-meta').textContent = `${step.outputDisk.length} / ${TOTAL_ELEMENTS} gravados`;
+    document.getElementById('output-progress-meta').textContent = `${step.outputDisk.length} / ${totalElements} gravados`;
 
     const outCells = [];
-    for (let i = 0; i < TOTAL_ELEMENTS; i++) {
+    for (let i = 0; i < totalElements; i++) {
         const val = step.outputDisk[i];
         const isJustWritten = (i === step.justWrittenIdx);
         if (val !== undefined) {
@@ -1465,7 +1634,6 @@ function nextPhase() {
 function switchMethod(newMethod) {
     if (newMethod === currentMethod) return;
 
-    // Preserva a fase atual (ex: se estava explicando Run #0 no QuickSort, posiciona na Run #0 do HeapSort)
     const prevPhaseId = steps[currentStepIndex]?.phaseId || 'init';
     currentMethod = newMethod;
 
@@ -1473,7 +1641,7 @@ function switchMethod(newMethod) {
     document.getElementById('btn-mode-heapsort').classList.toggle('active', currentMethod === 'heapsort');
 
     renderCodePanel();
-    steps = generateSimulationSteps(inputArray, currentMethod);
+    steps = generateSimulationSteps(inputArray, currentMethod, ramSize);
 
     const matchingIdx = steps.findIndex(s => s.phaseId === prevPhaseId);
     currentStepIndex = matchingIdx !== -1 ? matchingIdx : 0;
@@ -1481,45 +1649,158 @@ function switchMethod(newMethod) {
 }
 
 /* ============================================================================
- * MODAIS, PRESETS DE DADOS E ATALHOS DE TECLADO
+ * MODAL DE CONFIGURAÇÃO (TAMANHO DO BUFFER M, TOTAL DE ELEMENTOS N E VALORES)
  * ============================================================================ */
+function parseInputNumbers(rawText) {
+    return rawText
+        .split(/[\s,;]+/)
+        .map(s => parseInt(s.trim(), 10))
+        .filter(n => !Number.isNaN(n));
+}
+
 function toggleConfigModal() {
-    document.getElementById('config-modal').classList.toggle('hidden');
+    const modal = document.getElementById('config-modal');
+    const willOpen = modal.classList.contains('hidden');
+    if (willOpen) {
+        document.getElementById('config-ram-size').value = ramSize;
+        document.getElementById('config-total-elements').value = inputArray.length;
+        document.getElementById('custom-array-input').value = inputArray.join(', ');
+        updateConfigSummary();
+    }
+    modal.classList.toggle('hidden');
 }
 
 function toggleCompareModal() {
     document.getElementById('compare-modal').classList.toggle('hidden');
 }
 
-function setPresetData(arr) {
-    document.getElementById('custom-array-input').value = arr.join(', ');
+function onConfigDimensionsChange(changedField) {
+    const totalInput = document.getElementById('config-total-elements');
+    const arrayInput = document.getElementById('custom-array-input');
+
+    if (changedField === 'total') {
+        const targetN = parseInt(totalInput.value, 10);
+        if (!Number.isNaN(targetN) && targetN >= MIN_TOTAL_ELEMENTS && targetN <= MAX_TOTAL_ELEMENTS) {
+            const currentNums = parseInputNumbers(arrayInput.value);
+            if (currentNums.length > targetN) {
+                arrayInput.value = currentNums.slice(0, targetN).join(', ');
+            } else if (currentNums.length < targetN) {
+                const extras = Array.from(
+                    { length: targetN - currentNums.length },
+                    () => Math.floor(Math.random() * 90) + 10
+                );
+                arrayInput.value = [...currentNums, ...extras].join(', ');
+            }
+        }
+    }
+
+    updateConfigSummary();
 }
 
-function generateRandomPreset() {
-    const arr = Array.from({ length: TOTAL_ELEMENTS }, () => Math.floor(Math.random() * 90) + 10);
-    setPresetData(arr);
-}
+function updateConfigSummary() {
+    const ramEl = document.getElementById('config-ram-size');
+    const totalEl = document.getElementById('config-total-elements');
+    const arrayEl = document.getElementById('custom-array-input');
+    const summaryBox = document.getElementById('config-summary-box');
+    const counterBadge = document.getElementById('config-elements-counter');
 
-function applyCustomData() {
-    const raw = document.getElementById('custom-array-input').value;
-    const parsed = raw
-        .split(',')
-        .map(s => parseInt(s.trim(), 10))
-        .filter(n => !Number.isNaN(n));
+    if (!ramEl || !totalEl || !arrayEl || !summaryBox || !counterBadge) return;
 
-    if (parsed.length !== TOTAL_ELEMENTS) {
-        alert(`Por favor, informe exatamente ${TOTAL_ELEMENTS} números inteiros separados por vírgula.`);
+    const mVal = parseInt(ramEl.value, 10);
+    const nVal = parseInt(totalEl.value, 10);
+    const parsedNums = parseInputNumbers(arrayEl.value);
+
+    const validM = !Number.isNaN(mVal) && mVal >= MIN_RAM_SIZE && mVal <= MAX_RAM_SIZE;
+    const validN = !Number.isNaN(nVal) && nVal >= MIN_TOTAL_ELEMENTS && nVal <= MAX_TOTAL_ELEMENTS;
+
+    counterBadge.textContent = `${parsedNums.length} / ${validN ? nVal : '?'} elementos`;
+    counterBadge.classList.toggle('counter-mismatch', !validN || parsedNums.length !== nVal);
+
+    if (!validM || !validN) {
+        summaryBox.innerHTML = `⚠️ Informe um Buffer RAM entre <strong>${MIN_RAM_SIZE} e ${MAX_RAM_SIZE}</strong> e Total de Elementos entre <strong>${MIN_TOTAL_ELEMENTS} e ${MAX_TOTAL_ELEMENTS}</strong>.`;
         return;
     }
 
+    const kRuns = Math.ceil(nVal / mVal);
+    const fullBlocks = Math.floor(nVal / mVal);
+    const rem = nVal % mVal;
+    const blocksDetail = rem === 0
+        ? `${kRuns} ${kRuns === 1 ? 'bloco completo' : 'blocos completos'} de ${mVal}`
+        : `${fullBlocks} ${fullBlocks === 1 ? 'bloco' : 'blocos'} de ${mVal} + 1 bloco final de ${rem}`;
+
+    const singleRunNote = mVal >= nVal
+        ? ' <em>(Nota: como M ≥ N, todos os dados cabem na RAM em uma única Run)</em>'
+        : '';
+
+    summaryBox.innerHTML = `📊 Com <strong>N = ${nVal}</strong> no disco e buffer <strong>M = ${mVal}</strong> na RAM ➔ Serão geradas <strong>K = ${kRuns} ${kRuns === 1 ? 'Run' : 'Runs'}</strong> (${blocksDetail}).${singleRunNote}`;
+}
+
+function applyPresetConfig(presetRam, presetArr) {
+    document.getElementById('config-ram-size').value = presetRam;
+    document.getElementById('config-total-elements').value = presetArr.length;
+    document.getElementById('custom-array-input').value = presetArr.join(', ');
+    updateConfigSummary();
+}
+
+function getDesiredModalLength() {
+    const rawN = parseInt(document.getElementById('config-total-elements').value, 10);
+    if (!Number.isNaN(rawN)) {
+        return Math.max(MIN_TOTAL_ELEMENTS, Math.min(MAX_TOTAL_ELEMENTS, rawN));
+    }
+    return inputArray.length;
+}
+
+function generateReversePreset() {
+    const len = getDesiredModalLength();
+    document.getElementById('config-total-elements').value = len;
+    const stepGap = Math.max(2, Math.floor(90 / len));
+    const startVal = 10 + len * stepGap;
+    const arr = Array.from({ length: len }, (_, idx) => startVal - idx * stepGap);
+    document.getElementById('custom-array-input').value = arr.join(', ');
+    updateConfigSummary();
+}
+
+function generateRandomPreset() {
+    const len = getDesiredModalLength();
+    document.getElementById('config-total-elements').value = len;
+    const arr = Array.from({ length: len }, () => Math.floor(Math.random() * 90) + 10);
+    document.getElementById('custom-array-input').value = arr.join(', ');
+    updateConfigSummary();
+}
+
+function applyCustomData() {
+    const newRam = parseInt(document.getElementById('config-ram-size').value, 10);
+    const newTotal = parseInt(document.getElementById('config-total-elements').value, 10);
+
+    if (Number.isNaN(newRam) || newRam < MIN_RAM_SIZE || newRam > MAX_RAM_SIZE) {
+        alert(`O tamanho do buffer na RAM (M) deve estar entre ${MIN_RAM_SIZE} e ${MAX_RAM_SIZE}.`);
+        return;
+    }
+
+    if (Number.isNaN(newTotal) || newTotal < MIN_TOTAL_ELEMENTS || newTotal > MAX_TOTAL_ELEMENTS) {
+        alert(`O total de elementos no disco (N) deve estar entre ${MIN_TOTAL_ELEMENTS} e ${MAX_TOTAL_ELEMENTS}.`);
+        return;
+    }
+
+    const parsed = parseInputNumbers(document.getElementById('custom-array-input').value);
+
+    if (parsed.length !== newTotal) {
+        alert(`A lista contém ${parsed.length} números, mas o Total de Elementos (N) está configurado para ${newTotal}. Ajuste os valores ou altere o campo N para ${parsed.length}.`);
+        return;
+    }
+
+    ramSize = newRam;
     inputArray = parsed;
     toggleConfigModal();
     renderCodePanel();
-    steps = generateSimulationSteps(inputArray, currentMethod);
+    steps = generateSimulationSteps(inputArray, currentMethod, ramSize);
     currentStepIndex = 0;
     renderCurrentStep();
 }
 
+/* ============================================================================
+ * EXPORTAÇÃO E CÓPIA DOS CÓDIGOS EM C
+ * ============================================================================ */
 function fallbackCopyText(text) {
     const ta = document.createElement('textarea');
     ta.value = text;
@@ -1548,7 +1829,7 @@ function showButtonFeedback(btnId, msg) {
 }
 
 function copyCurrentCode() {
-    const codeText = getCodeLinesForMethod(currentMethod, inputArray).join('\n') + '\n';
+    const codeText = getCodeLinesForMethod(currentMethod, inputArray, ramSize).join('\n') + '\n';
     if (navigator.clipboard && window.isSecureContext) {
         navigator.clipboard.writeText(codeText)
             .then(() => showButtonFeedback('btn-copy-code', '✅ Código Copiado!'))
@@ -1561,7 +1842,7 @@ function copyCurrentCode() {
 }
 
 function downloadCurrentCode() {
-    const codeText = getCodeLinesForMethod(currentMethod, inputArray).join('\n') + '\n';
+    const codeText = getCodeLinesForMethod(currentMethod, inputArray, ramSize).join('\n') + '\n';
     const filename = getExportFilename(currentMethod);
     const blob = new Blob([codeText], { type: 'text/x-csrc;charset=utf-8' });
     const url = URL.createObjectURL(blob);
@@ -1594,7 +1875,7 @@ document.addEventListener('keydown', (e) => {
 // Inicialização ao carregar a página
 window.addEventListener('DOMContentLoaded', () => {
     renderCodePanel();
-    steps = generateSimulationSteps(inputArray, currentMethod);
+    steps = generateSimulationSteps(inputArray, currentMethod, ramSize);
     currentStepIndex = 0;
     renderCurrentStep();
 });
