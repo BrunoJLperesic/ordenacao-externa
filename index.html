@@ -341,12 +341,17 @@
             <div class="panel-card code-card">
                 <div class="panel-header code-panel-header">
                     <div>
-                        <h3>💻 Código em C (<code>ordenacao_externa.c</code>)</h3>
-                        <small id="code-subtitle">Sincronizado passo a passo com os blocos ao lado</small>
+                        <h3>💻 Código em C (<code id="code-filename-label">ordenacao_externa_quicksort.c</code>)</h3>
+                        <small id="code-subtitle">Sincronizado passo a passo • Completo e compilável em C / C++</small>
                     </div>
-                    <button class="btn-copy-code" onclick="copyCurrentCode()" title="Copiar código C completo">
-                        📋 Copiar Código C
-                    </button>
+                    <div class="code-actions">
+                        <button id="btn-copy-code" class="btn-copy-code" onclick="copyCurrentCode()" title="Copiar código completo com main() para colar na IDE">
+                            📋 Copiar Código
+                        </button>
+                        <button id="btn-download-code" class="btn-copy-code btn-download-code" onclick="downloadCurrentCode()" title="Exportar arquivo .c completo pronto para compilar">
+                            ⬇️ Exportar .c
+                        </button>
+                    </div>
                 </div>
                 <div id="code-viewer" class="code-viewer"></div>
             </div>

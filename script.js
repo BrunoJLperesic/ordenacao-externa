@@ -12,160 +12,204 @@ let steps = [];
 let currentStepIndex = 0;
 
 /* ============================================================================
- * CÓDIGOS EM C PARA EXIBIÇÃO SINCRONIZADA (LINHA POR LINHA)
+ * CÓDIGOS EM C COMPLETOS E COMPILÁVEIS (EXIBIÇÃO SINCRONIZADA + EXPORTAÇÃO)
+ * Compatíveis com C89/C99/C11 (gcc) e C++ (g++ / Dev-C++)
  * ============================================================================ */
-const CODE_QUICKSORT = [
-    "/* ORDENAÇÃO EXTERNA EM C — MÉTODO 1: QUICKSORT NA RAM */",
-    "#include <stdio.h>",
-    "#include <stdlib.h>",
-    "#include <limits.h>",
-    "#define TAM_RAM 4",
-    "",
-    "void trocar(int *a, int *b) {",
-    "    int temp = *a; *a = *b; *b = temp;",
-    "}",
-    "",
-    "int particionar(int *buffer, int esq, int dir) {",
-    "    int pivo = buffer[dir]; /* Pivô = último elemento */",
-    "    int i = esq - 1;",
-    "    for (int j = esq; j < dir; j++) {",
-    "        if (buffer[j] <= pivo) {",
-    "            i++;",
-    "            trocar(&buffer[i], &buffer[j]);",
-    "        }",
-    "    }",
-    "    trocar(&buffer[i + 1], &buffer[dir]); /* Posiciona pivô */",
-    "    return (i + 1);",
-    "}",
-    "",
-    "void quicksort(int *buffer, int esq, int dir) {",
-    "    if (esq < dir) {",
-    "        int pos_pivo = particionar(buffer, esq, dir);",
-    "        quicksort(buffer, esq, pos_pivo - 1);",
-    "        quicksort(buffer, pos_pivo + 1, dir);",
-    "    }",
-    "}",
-    "",
-    "/* FASE 1: Lê blocos do Disco, ordena na RAM e grava Runs */",
-    "int gerarRuns(const char *arq_in) {",
-    "    FILE *entrada = fopen(arq_in, \"rb\");",
-    "    int *buffer = malloc(TAM_RAM * sizeof(int));",
-    "    int num_runs = 0, lidos;",
-    "    while ((lidos = fread(buffer, sizeof(int), TAM_RAM, entrada)) > 0) {",
-    "        quicksort(buffer, 0, lidos - 1);",
-    "        char nome_run[32];",
-    "        sprintf(nome_run, \"run_%d.bin\", num_runs);",
-    "        FILE *f_run = fopen(nome_run, \"wb\");",
-    "        fwrite(buffer, sizeof(int), lidos, f_run);",
-    "        fclose(f_run);",
-    "        num_runs++;",
-    "    }",
-    "    free(buffer); fclose(entrada);",
-    "    return num_runs;",
-    "}",
-    "",
-    "/* FASE 2: Intercalação Balanceada (K-Way Merge) */",
-    "void intercalarRuns(const char *arq_out, int num_runs) {",
-    "    FILE *runs[3]; int cabeca[3], ativa[3];",
-    "    for (int k = 0; k < num_runs; k++) {",
-    "        char nome[32]; sprintf(nome, \"run_%d.bin\", k);",
-    "        runs[k] = fopen(nome, \"rb\");",
-    "        ativa[k] = (fread(&cabeca[k], sizeof(int), 1, runs[k]) == 1);",
-    "    }",
-    "    FILE *saida = fopen(arq_out, \"wb\");",
-    "    while (1) {",
-    "        int menor_val = INT_MAX, run_vencedora = -1;",
-    "        for (int k = 0; k < num_runs; k++) {",
-    "            if (ativa[k] && cabeca[k] < menor_val) {",
-    "                menor_val = cabeca[k]; run_vencedora = k;",
-    "            }",
-    "        }",
-    "        if (run_vencedora == -1) break; /* Fim da intercalação */",
-    "        fwrite(&menor_val, sizeof(int), 1, saida);",
-    "        if (fread(&cabeca[run_vencedora], sizeof(int), 1, runs[run_vencedora]) != 1)",
-    "            ativa[run_vencedora] = 0; /* Run esgotada (EOF) */",
-    "    }",
-    "    fclose(saida);",
-    "}"
-];
+function getExportFilename(method = currentMethod) {
+    return method === 'heapsort'
+        ? 'ordenacao_externa_heapsort.c'
+        : 'ordenacao_externa_quicksort.c';
+}
 
-const CODE_HEAPSORT = [
-    "/* ORDENAÇÃO EXTERNA EM C — MÉTODO 2: HEAPSORT NA RAM */",
-    "#include <stdio.h>",
-    "#include <stdlib.h>",
-    "#include <limits.h>",
-    "#define TAM_RAM 4",
-    "",
-    "void trocar(int *a, int *b) {",
-    "    int temp = *a; *a = *b; *b = temp;",
-    "}",
-    "",
-    "void heapify(int *buffer, int n, int i) {",
-    "    int maior = i;       /* Raiz da subárvore */",
-    "    int esq = 2 * i + 1; /* Filho esquerdo    */",
-    "    int dir = 2 * i + 2; /* Filho direito     */",
-    "    if (esq < n && buffer[esq] > buffer[maior]) maior = esq;",
-    "    if (dir < n && buffer[dir] > buffer[maior]) maior = dir;",
-    "    if (maior != i) {",
-    "        trocar(&buffer[i], &buffer[maior]);",
-    "        heapify(buffer, n, maior);",
-    "    }",
-    "}",
-    "",
-    "void heapsort(int *buffer, int n) {",
-    "    /* 1. Constrói o Max-Heap (reorganiza vetor em árvore) */",
-    "    for (int i = n / 2 - 1; i >= 0; i--) {",
-    "        heapify(buffer, n, i);",
-    "    }",
-    "    /* 2. Extrai a raiz (maior) e restaura o Max-Heap */",
-    "    for (int fim = n - 1; fim > 0; fim--) {",
-    "        trocar(&buffer[0], &buffer[fim]);",
-    "        heapify(buffer, fim, 0);",
-    "    }",
-    "}",
-    "",
-    "/* FASE 1: Lê blocos do Disco, ordena na RAM e grava Runs */",
-    "int gerarRuns(const char *arq_in) {",
-    "    FILE *entrada = fopen(arq_in, \"rb\");",
-    "    int *buffer = malloc(TAM_RAM * sizeof(int));",
-    "    int num_runs = 0, lidos;",
-    "    while ((lidos = fread(buffer, sizeof(int), TAM_RAM, entrada)) > 0) {",
-    "        heapsort(buffer, lidos);",
-    "        char nome_run[32];",
-    "        sprintf(nome_run, \"run_%d.bin\", num_runs);",
-    "        FILE *f_run = fopen(nome_run, \"wb\");",
-    "        fwrite(buffer, sizeof(int), lidos, f_run);",
-    "        fclose(f_run);",
-    "        num_runs++;",
-    "    }",
-    "    free(buffer); fclose(entrada);",
-    "    return num_runs;",
-    "}",
-    "",
-    "/* FASE 2: Intercalação Balanceada (K-Way Merge) */",
-    "void intercalarRuns(const char *arq_out, int num_runs) {",
-    "    FILE *runs[3]; int cabeca[3], ativa[3];",
-    "    for (int k = 0; k < num_runs; k++) {",
-    "        char nome[32]; sprintf(nome, \"run_%d.bin\", k);",
-    "        runs[k] = fopen(nome, \"rb\");",
-    "        ativa[k] = (fread(&cabeca[k], sizeof(int), 1, runs[k]) == 1);",
-    "    }",
-    "    FILE *saida = fopen(arq_out, \"wb\");",
-    "    while (1) {",
-    "        int menor_val = INT_MAX, run_vencedora = -1;",
-    "        for (int k = 0; k < num_runs; k++) {",
-    "            if (ativa[k] && cabeca[k] < menor_val) {",
-    "                menor_val = cabeca[k]; run_vencedora = k;",
-    "            }",
-    "        }",
-    "        if (run_vencedora == -1) break; /* Fim da intercalação */",
-    "        fwrite(&menor_val, sizeof(int), 1, saida);",
-    "        if (fread(&cabeca[run_vencedora], sizeof(int), 1, runs[run_vencedora]) != 1)",
-    "            ativa[run_vencedora] = 0; /* Run esgotada (EOF) */",
-    "    }",
-    "    fclose(saida);",
-    "}"
-];
+function getCodeLinesForMethod(method = currentMethod, data = inputArray) {
+    const isHeap = (method === 'heapsort');
+    const dadosInit = (data && data.length === TOTAL_ELEMENTS)
+        ? data.join(', ')
+        : '45, 12, 78, 23, 89, 34, 15, 67, 51, 8, 92, 29';
+
+    const header = [
+        isHeap
+            ? "/* ORDENACAO EXTERNA EM C - METODO 2: HEAPSORT NA RAM + K-WAY MERGE */"
+            : "/* ORDENACAO EXTERNA EM C - METODO 1: QUICKSORT NA RAM + K-WAY MERGE */",
+        "#include <stdio.h>",
+        "#include <stdlib.h>",
+        "",
+        "#define TAM_RAM 4       /* Capacidade maxima da Memoria RAM (M = 4) */",
+        "#define TOTAL_REG 12    /* Total de registros no disco (N = 12)     */",
+        "",
+        "void trocar(int *a, int *b) {",
+        "    int temp = *a;",
+        "    *a = *b;",
+        "    *b = temp;",
+        "}",
+        ""
+    ];
+
+    const sortMethodLines = isHeap
+        ? [
+            "void heapify(int *buffer, int n, int i) {",
+            "    int maior = i;       /* Raiz da subarvore */",
+            "    int esq = 2 * i + 1; /* Filho esquerdo    */",
+            "    int dir = 2 * i + 2; /* Filho direito     */",
+            "    if (esq < n && buffer[esq] > buffer[maior]) maior = esq;",
+            "    if (dir < n && buffer[dir] > buffer[maior]) maior = dir;",
+            "    if (maior != i) {",
+            "        trocar(&buffer[i], &buffer[maior]);",
+            "        heapify(buffer, n, maior);",
+            "    }",
+            "}",
+            "",
+            "void heapsort(int *buffer, int n) {",
+            "    int i, fim;",
+            "    /* 1. Constroi o Max-Heap (reorganiza vetor em arvore) */",
+            "    for (i = n / 2 - 1; i >= 0; i--) {",
+            "        heapify(buffer, n, i);",
+            "    }",
+            "    /* 2. Extrai a raiz (maior) e restaura o Max-Heap */",
+            "    for (fim = n - 1; fim > 0; fim--) {",
+            "        trocar(&buffer[0], &buffer[fim]);",
+            "        heapify(buffer, fim, 0);",
+            "    }",
+            "}",
+            ""
+        ]
+        : [
+            "int particionar(int *buffer, int esq, int dir) {",
+            "    int pivo = buffer[dir]; /* Pivo = ultimo elemento da particao */",
+            "    int i = esq - 1;",
+            "    int j;",
+            "    for (j = esq; j < dir; j++) {",
+            "        if (buffer[j] <= pivo) {",
+            "            i++;",
+            "            trocar(&buffer[i], &buffer[j]);",
+            "        }",
+            "    }",
+            "    trocar(&buffer[i + 1], &buffer[dir]); /* Posiciona o pivo */",
+            "    return i + 1;",
+            "}",
+            "",
+            "void quicksort(int *buffer, int esq, int dir) {",
+            "    if (esq < dir) {",
+            "        int pos_pivo = particionar(buffer, esq, dir);",
+            "        quicksort(buffer, esq, pos_pivo - 1);",
+            "        quicksort(buffer, pos_pivo + 1, dir);",
+            "    }",
+            "}",
+            ""
+        ];
+
+    const externalSortAndMain = [
+        "/* FASE 1: Le blocos de tamanho TAM_RAM do Disco, ordena na RAM e grava Runs */",
+        "int gerarRuns(const char *arq_in) {",
+        "    FILE *entrada = fopen(arq_in, \"rb\");",
+        "    int *buffer;",
+        "    int num_runs = 0, lidos;",
+        "    if (!entrada) { perror(\"Erro ao abrir entrada\"); return 0; }",
+        "    buffer = (int *)malloc(TAM_RAM * sizeof(int));",
+        "    if (!buffer) { fclose(entrada); return 0; }",
+        "    while ((lidos = (int)fread(buffer, sizeof(int), TAM_RAM, entrada)) > 0) {",
+        "        char nome_run[32];",
+        "        FILE *f_run;",
+        "        int m;",
+        isHeap ? "        heapsort(buffer, lidos);" : "        quicksort(buffer, 0, lidos - 1);",
+        "        sprintf(nome_run, \"run_%d.bin\", num_runs);",
+        "        f_run = fopen(nome_run, \"wb\");",
+        "        if (!f_run) { free(buffer); fclose(entrada); return num_runs; }",
+        "        fwrite(buffer, sizeof(int), lidos, f_run);",
+        "        fclose(f_run);",
+        "        printf(\"Run %d gravada (%s): \", num_runs, nome_run);",
+        "        for (m = 0; m < lidos; m++) printf(\"%d \", buffer[m]);",
+        "        printf(\"\\n\");",
+        "        num_runs++;",
+        "    }",
+        "    free(buffer);",
+        "    fclose(entrada);",
+        "    return num_runs;",
+        "}",
+        "",
+        "/* FASE 2: Intercalacao Balanceada de K-Caminhos (K-Way Merge) */",
+        "void intercalarRuns(const char *arq_out, int num_runs) {",
+        "    FILE **runs;",
+        "    int *cabeca, *ativa;",
+        "    FILE *saida;",
+        "    int k;",
+        "    if (num_runs <= 0) return;",
+        "    runs   = (FILE **)malloc(num_runs * sizeof(FILE *));",
+        "    cabeca = (int *)malloc(num_runs * sizeof(int));",
+        "    ativa  = (int *)malloc(num_runs * sizeof(int));",
+        "    if (!runs || !cabeca || !ativa) {",
+        "        free(runs); free(cabeca); free(ativa);",
+        "        return;",
+        "    }",
+        "    for (k = 0; k < num_runs; k++) {",
+        "        char nome[32];",
+        "        sprintf(nome, \"run_%d.bin\", k);",
+        "        runs[k] = fopen(nome, \"rb\");",
+        "        ativa[k] = (runs[k] && fread(&cabeca[k], sizeof(int), 1, runs[k]) == 1);",
+        "    }",
+        "    saida = fopen(arq_out, \"wb\");",
+        "    if (!saida) {",
+        "        for (k = 0; k < num_runs; k++) if (runs[k]) fclose(runs[k]);",
+        "        free(runs); free(cabeca); free(ativa);",
+        "        return;",
+        "    }",
+        "    while (1) {",
+        "        int menor_val = 0, run_vencedora = -1;",
+        "        for (k = 0; k < num_runs; k++) {",
+        "            if (ativa[k] && (run_vencedora == -1 || cabeca[k] < menor_val)) {",
+        "                menor_val = cabeca[k];",
+        "                run_vencedora = k;",
+        "            }",
+        "        }",
+        "        if (run_vencedora == -1) break; /* Fim da intercalacao */",
+        "        fwrite(&menor_val, sizeof(int), 1, saida);",
+        "        if (fread(&cabeca[run_vencedora], sizeof(int), 1, runs[run_vencedora]) != 1)",
+        "            ativa[run_vencedora] = 0; /* Run esgotada (EOF) */",
+        "    }",
+        "    fclose(saida);",
+        "    for (k = 0; k < num_runs; k++) {",
+        "        char nome[32];",
+        "        if (runs[k]) fclose(runs[k]);",
+        "        sprintf(nome, \"run_%d.bin\", k);",
+        "        remove(nome);",
+        "    }",
+        "    free(runs);",
+        "    free(cabeca);",
+        "    free(ativa);",
+        "}",
+        "",
+        "int main(void) {",
+        `    int dados[TOTAL_REG] = {${dadosInit}};`,
+        "    FILE *f_in, *f_out;",
+        "    int num_runs, val, i;",
+        "",
+        "    f_in = fopen(\"entrada.bin\", \"wb\");",
+        "    if (!f_in) { perror(\"Erro ao criar entrada.bin\"); return 1; }",
+        "    fwrite(dados, sizeof(int), TOTAL_REG, f_in);",
+        "    fclose(f_in);",
+        "",
+        isHeap
+            ? "    printf(\"=== ORDENACAO EXTERNA EM C (HEAPSORT + K-WAY MERGE) ===\\n\");"
+            : "    printf(\"=== ORDENACAO EXTERNA EM C (QUICKSORT + K-WAY MERGE) ===\\n\");",
+        "    printf(\"Entrada no disco (entrada.bin): \");",
+        "    for (i = 0; i < TOTAL_REG; i++) printf(\"%d \", dados[i]);",
+        "    printf(\"\\n\\n--- FASE 1: Geracao das Runs (M = %d na RAM) ---\\n\", TAM_RAM);",
+        "",
+        "    num_runs = gerarRuns(\"entrada.bin\");",
+        "    intercalarRuns(\"saida.bin\", num_runs);",
+        "",
+        "    printf(\"\\n--- FASE 2: Arquivo Final Ordenado (saida.bin) ---\\n\");",
+        "    f_out = fopen(\"saida.bin\", \"rb\");",
+        "    if (!f_out) { perror(\"Erro ao ler saida.bin\"); return 1; }",
+        "    while (fread(&val, sizeof(int), 1, f_out) == 1) printf(\"%d \", val);",
+        "    printf(\"\\n\");",
+        "    fclose(f_out);",
+        "    return 0;",
+        "}"
+    ];
+
+    return [...header, ...sortMethodLines, ...externalSortAndMain];
+}
 
 /* ============================================================================
  * GERADOR DE PASSOS DA SIMULAÇÃO (QUICKSORT E HEAPSORT + K-WAY MERGE)
@@ -235,10 +279,10 @@ function generateSimulationSteps(data, method) {
         phaseLabel: 'FASE 0: Problema & Inicialização',
         title: `Por que usar Ordenação Externa? (${isHeap ? 'Método HeapSort' : 'Método QuickSort'})`,
         description: `Temos o arquivo "entrada.bin" no Disco Secundário com N = 12 registros desordenados, mas nossa Memória Principal (RAM) suporta apenas M = 4 registros por vez. A Ordenação Externa resolve isso em 2 fases: (1) Geração de partições ordenadas (Runs) usando ${isHeap ? 'HeapSort' : 'QuickSort'} na RAM e (2) Intercalação K-Way Merge.`,
-        cCall: `FILE *entrada = fopen("entrada.bin", "rb"); int *buffer = malloc(4 * sizeof(int));`,
+        cCall: `FILE *entrada = fopen("entrada.bin", "rb"); buffer = (int *)malloc(4 * sizeof(int));`,
         note: `Restrição física: N (12) > M (4) → Serão geradas K = 12 / 4 = 3 Runs no disco.`,
         activeFunc: 'gerarRuns()',
-        codeLines: isHeap ? [36, 37, 38, 39] : [33, 34, 35, 36],
+        codeLines: [38 + lineOffset, 40 + lineOffset, 42 + lineOffset],
         macroNode: 'input',
         vars: { N_disco: 12, M_ram: 4, num_runs: 0, metodo_RAM: isHeap ? '"HeapSort"' : '"QuickSort"' }
     });
@@ -257,10 +301,10 @@ function generateSimulationSteps(data, method) {
             phaseLabel,
             title: `Run #${runIdx}: Leitura do Bloco ${runIdx} do Disco para a RAM (fread)`,
             description: `Lemos M = 4 registros consecutivos [${buf.join(', ')}] do arquivo "entrada.bin" no disco diretamente para o vetor "buffer[0..3]" na Memória RAM usando uma única chamada fread().`,
-            cCall: `lidos = fread(buffer, sizeof(int), 4, entrada); // Leu [${buf.join(', ')}]`,
+            cCall: `lidos = (int)fread(buffer, sizeof(int), 4, entrada); // Leu [${buf.join(', ')}]`,
             note: `Acesso sequencial em bloco minimiza o tempo de busca (seek) do disco rígido/SSD.`,
             activeFunc: 'gerarRuns()',
-            codeLines: isHeap ? [40] : [37],
+            codeLines: [44 + lineOffset],
             macroNode: 'ram-sort',
             macroArrow: 'read',
             transferTop: { active: true, text: `fread(buffer, sizeof(int), 4, entrada) ➔ [${buf.join(', ')}]` },
@@ -303,7 +347,7 @@ function generateSimulationSteps(data, method) {
                             description: `A partição possui apenas 1 elemento (buffer[${esq}] = ${buf[esq]}), portanto já está em sua posição definitiva na RAM.`,
                             cCall: `quicksort(buffer, ${esq}, ${dir}); // Caso base: esq >= dir`,
                             activeFunc: 'quicksort()',
-                            codeLines: [24, 25],
+                            codeLines: [28, 29],
                             macroNode: 'ram-sort',
                             readingChunk: runIdx,
                             processedCount: startIdx + RAM_SIZE,
@@ -334,7 +378,7 @@ function generateSimulationSteps(data, method) {
                     description: `Iniciamos particionar(buffer, ${esq}, ${dir}). O último elemento da partição (buffer[${dir}] = ${pivo}) é escolhido como Pivô. O índice "i" começa em ${i} (antes de "esq").`,
                     cCall: `int pivo = buffer[${dir}]; /* ${pivo} */ int i = ${esq} - 1;`,
                     activeFunc: 'particionar()',
-                    codeLines: [11, 12, 13],
+                    codeLines: [14, 15, 16],
                     macroNode: 'ram-sort',
                     readingChunk: runIdx,
                     processedCount: startIdx + RAM_SIZE,
@@ -367,7 +411,7 @@ function generateSimulationSteps(data, method) {
                         description: `Verificamos se buffer[${j}] (${buf[j]}) <= pivô (${pivo}). Resultado: ${isLessOrEqual ? 'VERDADEIRO (é menor/igual ao pivô, deve ir para a partição esquerda!)' : 'FALSO (é maior que o pivô, permanece na partição direita)'}.`,
                         cCall: `if (buffer[${j}] <= pivo) // ${buf[j]} <= ${pivo} ➔ ${isLessOrEqual ? 'Verdadeiro' : 'Falso'}`,
                         activeFunc: 'particionar()',
-                        codeLines: [14, 15],
+                        codeLines: [18, 19],
                         macroNode: 'ram-sort',
                         readingChunk: runIdx,
                         processedCount: startIdx + RAM_SIZE,
@@ -407,7 +451,7 @@ function generateSimulationSteps(data, method) {
                                 description: `Como ${valJ} <= ${pivo}, incrementamos i = ${i} e trocamos buffer[${i}] (${valI}) com buffer[${j}] (${valJ}) na RAM para expandir a região dos menores que o pivô.`,
                                 cCall: `i++; trocar(&buffer[${i}], &buffer[${j}]); // Trocou ${valI} ⇄ ${valJ}`,
                                 activeFunc: 'particionar()',
-                                codeLines: [16, 17],
+                                codeLines: [20, 21],
                                 macroNode: 'ram-sort',
                                 readingChunk: runIdx,
                                 processedCount: startIdx + RAM_SIZE,
@@ -435,7 +479,7 @@ function generateSimulationSteps(data, method) {
                                 description: `Incrementamos i para ${i}. Como i == j (${i}), o elemento ${buf[i]} já está na posição correta da região ≤ pivô.`,
                                 cCall: `i++; trocar(&buffer[${i}], &buffer[${j}]); // i == j (${i})`,
                                 activeFunc: 'particionar()',
-                                codeLines: [16, 17],
+                                codeLines: [20, 21],
                                 macroNode: 'ram-sort',
                                 readingChunk: runIdx,
                                 processedCount: startIdx + RAM_SIZE,
@@ -474,7 +518,7 @@ function generateSimulationSteps(data, method) {
                     description: `Trocamos buffer[${posPivo}] com buffer[${dir}] (Pivô = ${pivo}). Agora o Pivô ${pivo} está em sua posição final exata na Run: todos à esquerda são ≤ ${pivo} e todos à direita são > ${pivo}!`,
                     cCall: `trocar(&buffer[${posPivo}], &buffer[${dir}]); return ${posPivo};`,
                     activeFunc: 'particionar()',
-                    codeLines: [20, 21],
+                    codeLines: [24, 25],
                     macroNode: 'ram-sort',
                     readingChunk: runIdx,
                     processedCount: startIdx + RAM_SIZE,
@@ -535,7 +579,7 @@ function generateSimulationSteps(data, method) {
                     description: `Inspecionamos o nó pai no índice ${i} (valor ${buf[i]}) e seus filhos dentro do heap de tamanho ${n}: ${esq < n ? `filho esq [${esq}]=${buf[esq]}` : 'sem filho esq'}${dir < n ? `, filho dir [${dir}]=${buf[dir]}` : ''}. O maior entre eles está no índice ${maior} (valor ${buf[maior]}).`,
                     cCall: `heapify(buffer, ${n}, ${i}); // maior = ${maior} (valor ${buf[maior]})`,
                     activeFunc: 'heapify()',
-                    codeLines: [11, 12, 13, 14, 15, 16],
+                    codeLines: [14, 15, 16, 17, 18, 19],
                     macroNode: 'ram-sort',
                     readingChunk: runIdx,
                     processedCount: startIdx + RAM_SIZE,
@@ -575,7 +619,7 @@ function generateSimulationSteps(data, method) {
                         description: `Subimos o maior valor (${valFilho}) para o nó pai [${i}] e descemos ${valPai} para o nó filho [${maior}], restaurando a propriedade de Max-Heap (pai ≥ filhos).`,
                         cCall: `trocar(&buffer[${i}], &buffer[${maior}]); // ${valPai} ⇄ ${valFilho}`,
                         activeFunc: 'heapify()',
-                        codeLines: [17, 18, 19],
+                        codeLines: [20, 21, 22],
                         macroNode: 'ram-sort',
                         readingChunk: runIdx,
                         processedCount: startIdx + RAM_SIZE,
@@ -627,7 +671,7 @@ function generateSimulationSteps(data, method) {
                     description: `No Max-Heap, o maior elemento está sempre na raiz buffer[0] (${maxVal}). Trocamos buffer[0] com buffer[${fim}] (${lastVal}) e travamos o índice ${fim} como ordenado!`,
                     cCall: `trocar(&buffer[0], &buffer[${fim}]); // Fixa ${maxVal} no índice ${fim}`,
                     activeFunc: 'heapsort()',
-                    codeLines: [29, 30],
+                    codeLines: [33, 34],
                     macroNode: 'ram-sort',
                     readingChunk: runIdx,
                     processedCount: startIdx + RAM_SIZE,
@@ -667,7 +711,7 @@ function generateSimulationSteps(data, method) {
             cCall: `fwrite(buffer, sizeof(int), 4, f_run); // Grava run_${runIdx}.bin = [${buf.join(', ')}]`,
             note: `A Memória RAM agora fica livre para receber o próximo bloco do arquivo de entrada!`,
             activeFunc: 'gerarRuns()',
-            codeLines: isHeap ? [43, 44, 45, 46, 47] : [40, 41, 42, 43, 44],
+            codeLines: [49 + lineOffset, 50 + lineOffset, 52 + lineOffset, 53 + lineOffset, 57 + lineOffset],
             macroNode: 'runs',
             macroArrow: 'write-run',
             transferBottom: {
@@ -718,10 +762,10 @@ function generateSimulationSteps(data, method) {
         phaseLabel: mergePhaseLabel,
         title: `Início da Fase 2 (K-Way Merge): Lendo o 1º elemento de cada Run para a RAM`,
         description: `Abrimos simultaneamente "run_0.bin", "run_1.bin" e "run_2.bin". Como cada Run já está ordenada internamente, precisamos carregar apenas o 1º elemento (o menor) de cada Run para o vetor "cabeca[0..2]" na RAM!`,
-        cCall: `for (k=0; k<3; k++) fread(&cabeca[k], sizeof(int), 1, runs[k]);`,
+        cCall: `for (k = 0; k < num_runs; k++) fread(&cabeca[k], sizeof(int), 1, runs[k]);`,
         note: `Gasto de RAM na intercalação: apenas K = 3 inteiros na entrada + 1 inteiro de saída (cabe facilmente em M = 4!).`,
         activeFunc: 'intercalarRuns()',
-        codeLines: [52 + lineOffset, 53 + lineOffset, 54 + lineOffset, 55 + lineOffset, 56 + lineOffset],
+        codeLines: [78 + lineOffset, 80 + lineOffset, 81 + lineOffset, 82 + lineOffset],
         macroNode: 'ram-merge',
         macroArrow: 'merge',
         transferBottom: {
@@ -785,7 +829,7 @@ function generateSimulationSteps(data, method) {
             cCall: `fwrite(&menor_val, sizeof(int), 1, saida); // Gravou ${menorVal} de run_${winnerRun}.bin`,
             note: `Elementos já ordenados em saida.bin: ${outputDisk.length} de ${TOTAL_ELEMENTS}.`,
             activeFunc: 'intercalarRuns()',
-            codeLines: [60 + lineOffset, 61 + lineOffset, 62 + lineOffset, 66 + lineOffset, 67 + lineOffset],
+            codeLines: [93 + lineOffset, 94 + lineOffset, 95 + lineOffset, 99 + lineOffset, 100 + lineOffset, 101 + lineOffset],
             macroNode: 'output',
             macroArrow: 'write-out',
             transferBottom: {
@@ -821,11 +865,11 @@ function generateSimulationSteps(data, method) {
         phaseId: 'done',
         phaseLabel: 'CONCLUÍDO: Arquivo Ordenado no Disco',
         title: `Ordenação Externa Finalizada com Sucesso! (${isHeap ? 'HeapSort' : 'QuickSort'} + K-Way Merge)`,
-        description: `Todas as Runs chegaram ao fim (EOF). Fechamos os arquivos temporários e temos "saida.bin" no Disco Secundário com todos os ${TOTAL_ELEMENTS} registros em ordem crescente perfeita: [${outputDisk.join(', ')}], respeitando o limite estrito de M = 4 registros na RAM!`,
-        cCall: `fclose(saida); // saida.bin = [${outputDisk.join(', ')}]`,
+        description: `Todas as Runs chegaram ao fim (EOF) e foram fechadas/removidas. No main(), lemos "saida.bin" do Disco Secundário com todos os ${TOTAL_ELEMENTS} registros em ordem crescente perfeita: [${outputDisk.join(', ')}], respeitando o limite estrito de M = 4 registros na RAM!`,
+        cCall: `while (fread(&val, sizeof(int), 1, f_out) == 1) printf("%d ", val); // [${outputDisk.join(', ')}]`,
         note: `Resumo Final: ${reads} leituras de disco, ${writes} escritas em disco, ${comps} comparações e ${swaps} trocas na RAM.`,
         activeFunc: 'main()',
-        codeLines: [70 + lineOffset, 71 + lineOffset],
+        codeLines: [134 + lineOffset, 136 + lineOffset, 138 + lineOffset, 139 + lineOffset],
         macroNode: 'output',
         processedCount: TOTAL_ELEMENTS,
         ramMode: 'merge',
@@ -853,8 +897,12 @@ function generateSimulationSteps(data, method) {
  * RENDERIZAÇÃO DOS COMPONENTES VISUAIS (BLOCOS, SETAS SVG, ÁRVORE HEAP, CÓDIGO)
  * ============================================================================ */
 function renderCodePanel() {
-    const codeLines = currentMethod === 'heapsort' ? CODE_HEAPSORT : CODE_QUICKSORT;
+    const codeLines = getCodeLinesForMethod(currentMethod, inputArray);
     const viewer = document.getElementById('code-viewer');
+    const filenameLabel = document.getElementById('code-filename-label');
+    if (filenameLabel) {
+        filenameLabel.textContent = getExportFilename(currentMethod);
+    }
 
     viewer.innerHTML = codeLines.map((line, index) => {
         const lineNum = index + 1;
@@ -874,7 +922,7 @@ function highlightCSyntax(line) {
         .replace(/</g, '&lt;')
         .replace(/>/g, '&gt;');
 
-    const tokenRegex = /(\/\*[\s\S]*?\*\/)|("[^"]*")|(#include|#define)|\b(void|int|char|const|if|else|for|while|return|sizeof|break|FILE|INT_MAX)\b|\b(quicksort|particionar|heapsort|heapify|trocar|gerarRuns|intercalarRuns|fopen|fread|fwrite|fclose|malloc|free|sprintf)\b|\b(\d+)\b/g;
+    const tokenRegex = /(\/\*[\s\S]*?\*\/)|("[^"]*")|(#include|#define)|\b(void|int|char|const|if|else|for|while|return|sizeof|break|FILE|NULL)\b|\b(main|quicksort|particionar|heapsort|heapify|trocar|gerarRuns|intercalarRuns|fopen|fread|fwrite|fclose|malloc|free|sprintf|printf|perror|remove)\b|\b(\d+)\b/g;
 
     return escaped.replace(tokenRegex, (match, cmt, str, pre, kw, fn, num) => {
         if (cmt) return `<span class="tok-cmt">${cmt}</span>`;
@@ -1466,19 +1514,65 @@ function applyCustomData() {
 
     inputArray = parsed;
     toggleConfigModal();
+    renderCodePanel();
     steps = generateSimulationSteps(inputArray, currentMethod);
     currentStepIndex = 0;
     renderCurrentStep();
 }
 
+function fallbackCopyText(text) {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.setAttribute('readonly', '');
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    let ok = false;
+    try {
+        ok = document.execCommand('copy');
+    } catch (_) {
+        ok = false;
+    }
+    document.body.removeChild(ta);
+    return ok;
+}
+
+function showButtonFeedback(btnId, msg) {
+    const btn = document.getElementById(btnId);
+    if (!btn) return;
+    const oldText = btn.dataset.origLabel || btn.textContent;
+    btn.dataset.origLabel = oldText;
+    btn.textContent = msg;
+    setTimeout(() => { btn.textContent = oldText; }, 1800);
+}
+
 function copyCurrentCode() {
-    const lines = currentMethod === 'heapsort' ? CODE_HEAPSORT : CODE_QUICKSORT;
-    navigator.clipboard.writeText(lines.join('\n')).then(() => {
-        const btn = document.querySelector('.btn-copy-code');
-        const oldText = btn.textContent;
-        btn.textContent = '✅ Código Copiado!';
-        setTimeout(() => { btn.textContent = oldText; }, 1800);
-    });
+    const codeText = getCodeLinesForMethod(currentMethod, inputArray).join('\n') + '\n';
+    if (navigator.clipboard && window.isSecureContext) {
+        navigator.clipboard.writeText(codeText)
+            .then(() => showButtonFeedback('btn-copy-code', '✅ Código Copiado!'))
+            .catch(() => {
+                if (fallbackCopyText(codeText)) showButtonFeedback('btn-copy-code', '✅ Código Copiado!');
+            });
+    } else if (fallbackCopyText(codeText)) {
+        showButtonFeedback('btn-copy-code', '✅ Código Copiado!');
+    }
+}
+
+function downloadCurrentCode() {
+    const codeText = getCodeLinesForMethod(currentMethod, inputArray).join('\n') + '\n';
+    const filename = getExportFilename(currentMethod);
+    const blob = new Blob([codeText], { type: 'text/x-csrc;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    showButtonFeedback('btn-download-code', '✅ Arquivo Baixado!');
 }
 
 // Atalhos de teclado para facilitar durante a apresentação de slides/trabalho

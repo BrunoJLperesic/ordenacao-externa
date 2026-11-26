@@ -5,5 +5,7 @@ Página interativa passo a passo para demonstração de **Ordenação Externa (E
 ## Arquivos do Projeto
 - `index.html` — Interface interativa passo a passo
 - `style.css` — Estilos do diagrama de blocos, setas e árvore binária do Heap
-- `script.js` — Simulador passo a passo sincronizado com o código em C
-- `ordenacao_externa.c` — Implementação completa em C
+- `script.js` — Simulador passo a passo sincronizado com o código em C e exportação `.c`
+- `ordenacao_externa_quicksort.c` — Código completo e compilável (QuickSort + K-Way Merge)
+- `ordenacao_externa_heapsort.c` — Código completo e compilável (HeapSort + K-Way Merge)
+- `ordenacao_externa.c` — Implementação unificada com ambos os métodos
